@@ -60,7 +60,7 @@
 
 - 画像の作業（フェーズ1〜3）は FFmpeg と関係ないので、フェーズ4 と並行して進められる。
 - **フェーズ4の再承認が下りるまで、フェーズ5・6 の成果物を配布物に入れない。**
-- UI・request の設定正規化に関する D-13・D-14 は、フェーズ2-2・6-1・7-2・7-4 の実装前に確定する。
+- UI・request の設定正規化は、確定済みの D-13・D-14 に従ってフェーズ2-2・6-1・7-2・7-4で実装する。
 
 ---
 
@@ -111,7 +111,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - `IMAGE_OUTPUT_FORMAT_DEFAULT = 'original'`（選択肢は `'original'` と `'avif'`）
   - `AVIF_QUALITY_DEFAULT`（候補: 60）、`AVIF_SPEED_DEFAULT`（候補: 6、範囲は 0〜10）
   - `AVIF_TARGET_PNG_DEFAULT = False`
-- [ ] 2-2. [contracts.py](../../backend/contracts.py) の `ImageCompressionConfig`、`CompressionRequest`、`to_legacy_kwargs()` に `image_output_format`、`avif_quality`、`avif_speed`、`avif_include_png` を追加し、範囲と排他条件（`avif_to_jpeg_compat=True` のときは `image_output_format == 'original'` であること）を検証する。
+- [ ] 2-2. [contracts.py](../../backend/contracts.py) の `ImageCompressionConfig`、`CompressionRequest`、`to_legacy_kwargs()` に `image_output_format`、`avif_quality`、`avif_speed`、`avif_include_png` を追加し、範囲と排他条件（`avif_to_jpeg_compat=True` のときは実効値 `image_output_format == 'original'` であること）を検証する。UI の通常圧縮用の選択値は保持し、実効値への正規化は mapper で行う。
 - [ ] 2-3. [image_utils.py](../../backend/core/image_utils.py) に `compress_image_to_avif()` を追加する。
   - CMYK を RGB に変換する。`exif_transpose` で向きを正立させてからリサイズし、EXIF と（非CMYK時の）ICC を引き継ぐ。
   - Pillow の `save(format='AVIF', quality=..., speed=...)` で保存する。
@@ -228,10 +228,11 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - PNG も対象にするか
   - 対象: [ui_tkinter_view.py](../../frontend/ui_tkinter_view.py)、[ui_tkinter_state.py](../../frontend/ui_tkinter_state.py)、[ui_contracts.py](../../frontend/ui_contracts.py)、[ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py)
 - [ ] 7-2. 画像の設定にチェックボックス「AVIF を JPEG に変換（互換性優先・容量が増える場合あり）」を追加する。ON のときは画像の出力形式（AVIF出力）や PNG 圧縮設定をグレーアウトする。
-  - D-13を先に確定し、「AVIF出力を選択 → 画像互換変換 ON」でも、無効化された値がそのまま request に残って2-2の契約違反にならないようにする。UI 表示値と実効値の変換は [ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py) の request 生成経路で整合させ、backend の契約検証は残す。
+  - 画像互換変換 ON 中も通常圧縮用の出力形式選択値は保持する。mapper は request の実効値だけ `original` に正規化し、backend は2-2の契約で実効値を検証する。OFF に戻したときは保持していた選択値を再び有効にする。
 - [ ] 7-3. 動画の設定で、固定表示のコーデック欄（`video_codec_label`）を、H.264 / AV1 を選べるコンボボックスに変える。コーデックに合わせて、品質の目安表示（CRF）とプリセットの選択肢を切り替える。
 - [ ] 7-4. 動画の設定にチェックボックス「AV1 動画を H.264 に変換（互換性優先・容量が増える場合あり）」を追加する。画像・動画の互換変換は別々に ON / OFF でき、いずれかの互換変換が ON のときは、非対象の通常圧縮設定（PDF 設定、互換変換 OFF 側のカテゴリ設定、AV1 出力コーデック選択など）をグレーアウトして「互換変換の対象ファイルのみ処理される」ことが分かるようにする。
-  - D-14を先に確定し、動画の `enabled=False` または `video_config=None` と、動画互換変換 ON の関係を UI・mapper・backend 契約で揃える。互換変換を選んだのに mapper が設定を破棄して通常モードになる状態を作らない。
+  - 動画有効設定が OFF の間は互換変換を選べないようにする。動画を無効化したときは互換変換も OFF にし、再度動画を有効化しても互換変換は自動で復元しない。
+  - mapper は互換変換 ON のとき `video_config` を `None` にせず、`enabled=True` と `codec='libx264'` を含む設定を request に渡す。backend 契約は互換変換と `enabled=False` の組み合わせを拒否する。互換変換が OFF のときだけ、動画無効設定に応じて `video_config=None` とする。
   - 互換変換の ON → OFF、画像・動画両方の切替、動画コーデック切替、利用不可環境、保存設定の読み込みについて、表示・操作可否・request の実効値が一致することをテストする。能力不足で要求を実行できない場合は、通常圧縮へ黙って切り替えず理由を通知する。
 - [ ] 7-5. その環境で使えない機能は、押せないようにして理由をツールチップで示す。判定に使う項目は次のとおり。
   - `avif_available`
@@ -295,8 +296,8 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 - [x] D-10. 今回のスコープ外: AVIF→AVIF の再圧縮（リサイズだけする場合も含む）、WebP の出力、動く AVIF の変換。
 - [x] D-11. AV1→H.264互換変換に限り、10bit SDRをディザ付きで8bitに変換する。HDR（PQ / HLG / Dolby Vision等）、BT.2020等の広色域、12bit以上はトーンマッピングや色変換を行わず元ファイルを残す。変換後は8bit `yuv420p` / BT.709とし、注記を記録する。
 - [x] D-12. 完了画面の集計には互換変換で出力したファイルも件数・前後サイズともに含め、互換変換で合計サイズが増加した場合（`saved < 0`）は「削減」ではなく「増加」として表示する（A案）。
-- [ ] D-13. 画像互換変換 ON 時の出力形式の正規化方法を確定する。候補は「UI の値自体を `original` に変更する」または「通常圧縮用の選択値を保持し、mapper で request の実効値だけ `original` にする」。OFF に戻したときの復元方針も合わせて決め、2-2・7-2の実装前に記録する。
-- [ ] D-14. 動画互換変換と既存の動画有効設定の関係を確定する。候補は「動画が有効なときだけ互換変換を ON にでき、無効化時は互換変換も OFF にする」または「互換変換 ON の操作で動画も有効にする」。`enabled=False` / `video_config=None` との矛盾を request 生成時と backend 契約でどう防ぐかを含め、6-1・7-4の実装前に記録する。AV1出力選択時の排他条件はD-4を維持する。
+- [x] D-13. 画像互換変換 ON 時も通常圧縮用の出力形式選択値を保持し、mapper で request の実効値だけ `original` にする。OFF に戻したときは保持した選択値を再び有効にする。backend 契約では互換変換 ON 時の実効値が `original` であることを検証する。
+- [x] D-14. 動画有効設定が OFF のときは動画互換変換を選べないようにし、動画を無効化したときは互換変換も OFF にする（再有効化時に自動復元しない）。互換変換 ON の request では mapper が `video_config` を生成し、`enabled=True` を保証する。backend 契約では `av1_to_h264_compat=True` と `enabled=False` の組み合わせを拒否する。互換変換 OFF かつ動画無効のときだけ `video_config=None` を許容する。AV1出力選択時の排他条件はD-4を維持する。
 
 ## 未確定の論点
 
@@ -306,7 +307,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
    - 対象の10bit SDRは、色域がBT.709または未指定の入力に限る。
 2. **SVT-AV1 の既定値（CRF、プリセット）は、フェーズ8-5 で測った結果を見て決める。** 現時点の値は仮置きとする。
 3. **AV1 出力の処理時間が許容範囲かを確認する。** 動画は1本ずつ処理するので並列化による遅延は無いが、長い動画では数倍の時間がかかる可能性がある。
-4. **UI のモード切替と request 正規化の仕様を実装前に確定する。** D-13・D-14が未確定のため、該当する契約・UI の実装にはまだ着手しない。
+4. **UI のモード切替と request 正規化は D-13・D-14 の決定に従う。** 画像は通常圧縮用の選択値を保持して実効値を正規化し、動画は動画有効設定をマスターとして互換変換との矛盾を防ぐ。
 5. **ディザ方式と AVIF の並列度を実測で確定する。** ディザは6-4・8-10、AVIF のCPU・メモリ上限に関わる並列度は8-11で確認し、採用設定と測定結果を記録する。
 
 ## 変更履歴
@@ -319,3 +320,4 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 | 2026-11-06 | 追加レビューを反映: workerからCSV・コピー・集計までの対象外判定、動画の判定順序、画像失敗時の元拡張子コピーと停止・既存出力保護、明示的なディザ指定と画素検証を追加。UI設定正規化を実装前の未決事項D-13・D-14として整理し、互換変換8通りの統合テストとAVIFのCPU・メモリ測定を追記 |
 | 2026-11-06 | フェーズ0を実装。デコーダー検出失敗時は詳細を通知し、AV1以外の動画処理を継続する方針を追加 |
 | 2026-11-06 | フェーズ1を実装。画像と動画で停止安全な配置処理を共有し、画像の所有確認付き作業領域・元拡張子へのフォールバック・CSV/集計を追加。形式変換器はフェーズ2・3に残し、共通基盤の両方向テストではエンコーダーを模擬 |
+| 2026-11-30 | D-13・D-14を決定: 画像の通常圧縮用選択値を保持して mapper で実効値を正規化し、動画有効設定 OFF 時は動画互換変換も OFF にする方針を記録 |
