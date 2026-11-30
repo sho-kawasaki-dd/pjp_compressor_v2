@@ -305,6 +305,7 @@ def run_compression_job(
     avif_include_png: bool = AVIF_TARGET_PNG_DEFAULT,
     event_func: Callable[[ProgressEvent], None] | None = None,
     job_control: JobControl | None = None,
+    avif_to_jpeg_compat: bool = False,
 ) -> None:
     """入力フォルダ全体を走査し、圧縮ジョブを最後まで実行する。
 
@@ -345,6 +346,7 @@ def run_compression_job(
             avif_quality=avif_quality,
             avif_speed=avif_speed,
             avif_include_png=avif_include_png,
+            avif_to_jpeg_compat=avif_to_jpeg_compat,
             input_dir=input_dir,
             output_dir=output_dir,
             jpg_quality=jpg_quality,
@@ -386,6 +388,7 @@ def _run_locked_job(
     avif_quality: int,
     avif_speed: int,
     avif_include_png: bool,
+    avif_to_jpeg_compat: bool,
     input_dir: str,
     output_dir: str,
     jpg_quality: int,
@@ -477,6 +480,7 @@ def _run_locked_job(
         avif_quality=avif_quality,
         avif_speed=avif_speed,
         avif_include_png=avif_include_png,
+        avif_to_jpeg_compat=avif_to_jpeg_compat,
     )
     if (
         (image_cfg.image_output_format == 'avif' or image_cfg.avif_to_jpeg_compat)
@@ -492,6 +496,18 @@ def _run_locked_job(
     if video_cfg is not None and video_cfg.enabled:
         video_unavailable_reason = tool_unavailable_reason(report, video_cfg, log_language)
         video_enabled = video_unavailable_reason is None
+    video_compat_mode = bool(getattr(video_cfg, 'av1_to_h264_compat', False))
+    compat_mode = image_cfg.avif_to_jpeg_compat or video_compat_mode
+    if compat_mode:
+        compressible_extensions: set[str] = set()
+        if image_cfg.avif_to_jpeg_compat:
+            compressible_extensions.add('avif')
+        if video_compat_mode:
+            compressible_extensions |= VIDEO_EXTENSIONS
+    else:
+        compressible_extensions = {'pdf', 'jpg', 'jpeg', 'png'}
+        if video_enabled:
+            compressible_extensions |= VIDEO_EXTENSIONS
 
     zip_files: list[Path] = [
         path
@@ -527,7 +543,7 @@ def _run_locked_job(
     #   jpg_quality, png_quality, use_pngquant, resize_cfg, debug_mode,
     #   csv_input_path, csv_output_path, csv_notes, log_language,
     #   video_config, video_progress_callback, original_outpath,
-    #   job_control, capabilities, video_temp_dir, image_config, image_temp_dir,
+    #   job_control, capabilities, video_temp_dir, image_config, image_temp_dir, compat_mode,
     # )
     #
     # 出力パスは全候補が出揃ってから、元拡張子のパスも含めて予約する。
@@ -558,7 +574,8 @@ def _run_locked_job(
         }
 
     def is_video_candidate(candidate: _TaskCandidate) -> bool:
-        return video_enabled and candidate.inpath.suffix.lower().lstrip('.') in VIDEO_EXTENSIONS
+        ext = candidate.inpath.suffix.lower().lstrip('.')
+        return video_enabled and ext in VIDEO_EXTENSIONS and ext in compressible_extensions
 
     def target_extension(candidate: _TaskCandidate) -> str | None:
         if is_video_candidate(candidate):
@@ -639,6 +656,7 @@ def _run_locked_job(
 
     if (
         video_unavailable_reason is not None
+        and (not image_cfg.avif_to_jpeg_compat or video_compat_mode)
         and any(candidate.inpath.suffix.lower().lstrip('.') in VIDEO_EXTENSIONS for candidate in candidates)
     ):
         # 動画を処理できない理由は、動画が入力にあるときだけ通知する。
@@ -716,6 +734,7 @@ def _run_locked_job(
             str(video_job_dir) if is_video and video_job_dir is not None else None,
             image_cfg,
             str(image_job_dir) if is_converted_image and image_job_dir is not None else None,
+            compat_mode,
         )
         (video_tasks if is_video else general_tasks).append(task)
 
@@ -750,11 +769,6 @@ def _run_locked_job(
     out_total = 0
     processed_files = 0
     cancelled_files = 0
-    compressible_extensions = {'pdf', 'jpg', 'jpeg', 'png'}
-    if video_enabled:
-        compressible_extensions |= VIDEO_EXTENSIONS
-    if image_cfg.avif_to_jpeg_compat:
-        compressible_extensions.add('avif')
 
     def close_csv() -> None:
         nonlocal csv_file
@@ -855,7 +869,11 @@ def _run_locked_job(
             csv_output = task[17]
             csv_notes = task[18]
             is_video_task = task[20] is not None
-            is_image_task = ext_task in {'jpg', 'jpeg', 'png', 'avif'}
+            image_config_task = task[26]
+            is_image_task = ext_task in {'jpg', 'jpeg', 'png'} or (
+                ext_task == 'avif'
+                and bool(getattr(image_config_task, 'avif_to_jpeg_compat', False))
+            )
             is_converted_image_task = is_image_task and task[27] is not None
             raw_result: WorkerFileResult | tuple[str, int, int, bool]
             try:
@@ -879,6 +897,7 @@ def _run_locked_job(
             final_outpath: str | None = None
             cancelled_flag = False
             result_notes = ''
+            is_non_target = False
             if isinstance(raw_result, WorkerFileResult):
                 result = raw_result
                 action_key = result.action_key
@@ -889,6 +908,7 @@ def _run_locked_job(
                 final_outpath = result.final_outpath
                 cancelled_flag = result.cancelled
                 result_notes = result.notes
+                is_non_target = result.is_non_target
             else:
                 msg, orig_size, out_size, processed_flag = raw_result
                 action_key = _csv_action_label(catalog, ext_task, processed=processed_flag)
@@ -901,15 +921,17 @@ def _run_locked_job(
                 msg = t('image_conversion_failed', name=inpath_task.name, detail='conversion reported success without an output')
 
             copied_to: Path | None = None
-            is_non_target = ext_task not in compressible_extensions
+            copy_failed = False
             if cancelled_flag:
                 pass
             elif processed_flag and out_size is not None:
                 orig_total += orig_size
                 out_total += out_size
                 processed_files += 1
-            elif copy_non_target_files and final_outpath is None:
-                if control.is_cancelled:
+            elif is_non_target or (copy_non_target_files and final_outpath is None):
+                if is_non_target and not copy_non_target_files:
+                    log_func(f"{t('log_non_target_skip')}: {csv_input}")
+                elif control.is_cancelled:
                     # 停止要求後はフォールバックコピーを始めない。
                     cancelled_flag = True
                 else:
@@ -934,15 +956,16 @@ def _run_locked_job(
                                 log_func(f"{t('log_non_target_copy')}: {csv_input}")
                             else:
                                 log_func(f"{t('log_fallback_copy')}: {csv_input}")
-                            if is_image_task:
+                            if is_non_target or is_image_task:
                                 try:
                                     out_size = copied_to.stat().st_size
                                 except OSError as exc:
                                     out_size = None
-                                    log_func(t('image_conversion_failed', name=inpath_task.name, detail=str(exc)))
+                                    log_func(f"{t('log_copy_failed')}: {csv_input} ({exc})")
                         else:
                             cancelled_flag = True
                     except Exception as copy_exc:
+                        copy_failed = True
                         log_func(f"{t('log_copy_failed')}: {csv_input} ({copy_exc})")
                         if control.is_cancelled:
                             cancelled_flag = True
@@ -961,6 +984,8 @@ def _run_locked_job(
                     elif not processed_flag:
                         if copied_to is not None:
                             action = t('csv_action_non_target_copy') if is_non_target else t('csv_action_fallback_copy')
+                        elif is_non_target and not copy_failed:
+                            action = t('csv_action_non_target_skip')
                         else:
                             action = t('csv_action_failed')
                     # 実際に配置したファイルだけを出力パスとして記録する。
@@ -970,6 +995,8 @@ def _run_locked_job(
                         csv_output = rel_output(final_outpath)
                     elif copied_to is not None:
                         csv_output = rel_output(copied_to)
+                    elif is_non_target:
+                        csv_output = ''
                     elif (is_video_task or is_image_task) and not processed_flag:
                         csv_output = ''
                     if out_size is None or (is_image_task and not csv_output):
@@ -1146,6 +1173,7 @@ def run_compression_request(
             avif_quality=request.avif_quality,
             avif_speed=request.avif_speed,
             avif_include_png=request.avif_include_png,
+            avif_to_jpeg_compat=request.avif_to_jpeg_compat,
             event_func=event_callback,
             job_control=job_control,
         )

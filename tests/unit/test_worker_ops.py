@@ -102,22 +102,49 @@ def test_avif_output_routes_to_avif_encoder(monkeypatch: pytest.MonkeyPatch, tmp
     assert seen['job_control'] is control
 
 
-def test_avif_to_jpeg_remains_unavailable_until_phase_three(tmp_path: Path) -> None:
+def test_avif_to_jpeg_compat_routes_to_converter(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     input_ext, output_ext = 'avif', 'jpg'
     config = ImageCompressionConfig(avif_to_jpeg_compat=True)
     source = tmp_path / f'photo.{input_ext}'
     source.write_bytes(b'original')
     output = tmp_path / 'out' / f'photo.{output_ext}'
     original = output.parent / source.name
+    seen: dict[str, Any] = {}
+
+    def fake_convert(inpath, outpath, original_outpath, **kwargs):
+        seen.update(kwargs)
+        assert (inpath, outpath, original_outpath) == (source, output, original)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b'jpeg')
+        return worker_ops.ImageCompressResult(True, 'converted', str(output), notes=('compat_conversion',))
+
+    monkeypatch.setattr(worker_ops, 'convert_avif_to_jpeg', fake_convert)
 
     result = worker_ops.process_single_file(
         build_task(source, output, input_ext, None, None, str(original), JobControl(), None, None, config, str(tmp_path / 'work'))
     )
 
-    assert not result.processed and result.final_outpath is None
-    assert result.action_key == 'csv_action_failed'
-    assert 'まだ利用できません' in result.message
-    assert not output.exists() and not original.exists()
+    assert result.processed and result.final_outpath == str(output)
+    assert result.action_key == 'csv_action_compat_jpeg'
+    assert result.notes == 'compat_conversion'
+    assert seen['quality'] == 70
+    assert seen['job_control'] is not None
+
+
+def test_avif_without_compat_mode_is_a_non_target(tmp_path: Path) -> None:
+    source = tmp_path / 'photo.avif'
+    source.write_bytes(b'original')
+    output = tmp_path / 'out' / 'photo.avif'
+
+    result = worker_ops.process_single_file(build_task(source, output, 'avif'))
+
+    assert not result.processed and result.is_non_target
+    assert result.action_key == 'csv_action_non_target_skip'
+    assert result.out_size is None and result.final_outpath is None
+    assert not output.parent.exists()
 
 
 def test_process_single_file_preserves_hevc_prohibition_in_csv_notes(

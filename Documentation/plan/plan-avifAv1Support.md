@@ -127,18 +127,18 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ3: 互換変換 AVIF → JPEG
 
-- [ ] 3-1. `ImageCompressionConfig` と `CompressionRequest` に `avif_to_jpeg_compat: bool` を追加する。既定は False。JPEG の品質は既存の `jpg_quality` を使う。
-- [ ] 3-2. [image_utils.py](../../backend/core/image_utils.py) に `convert_avif_to_jpeg()` を追加する。
+- [x] 3-1. `ImageCompressionConfig` と `CompressionRequest` に `avif_to_jpeg_compat: bool` を追加する。既定は False。JPEG の品質は既存の `jpg_quality` を使う。
+- [x] 3-2. [image_utils.py](../../backend/core/image_utils.py) に `convert_avif_to_jpeg()` を追加する。
   - 透過部分は白で塗りつぶす。CMYK を RGB に変換する。`exif_transpose` 後にリサイズし、EXIF と（非CMYK時の）ICC を引き継ぐ。
   - 動く AVIF（複数フレーム: `getattr(img, 'is_animated', False)` または `getattr(img, 'n_frames', 1) > 1`）は変換せず、元ファイルを残す（`kept_original_reason='retention'`, `notes=('animated_avif',)`）。
   - Pillow は `Image.open()` 時点で AVIF を 8bit RGB/RGBA にデコードするため、そのまま 8bit JPEG として出力する。`img.info`（ICC プロファイル名やメタデータ等）から HDR / 広色域が判別できた場合はベストエフォートで注記 `hdr_or_high_bitdepth_flattened` を残す。
   - **元より大きくても出力する**。容量が増えた場合は注記 `size_increased` を残す。
-- [ ] 3-3. [worker_ops.py](../../backend/core/worker_ops.py) に `avif` の分岐と、通常圧縮より先に行う互換変換モードの対象判定を追加する。
+- [x] 3-3. [worker_ops.py](../../backend/core/worker_ops.py) に `avif` の分岐と、通常圧縮より先に行う互換変換モードの対象判定を追加する。
   - ジョブ全体のモード（`avif_to_jpeg_compat or av1_to_h264_compat`）を worker でも参照できるようにし、画像・動画どちらかの互換変換が ON なら `.jpg` / `.jpeg` / `.png` / `.pdf` の通常圧縮を呼ばない。動画互換変換だけが ON の場合も同じとする。
   - `.avif` は `avif_to_jpeg_compat` が ON のときだけ処理する。OFF なら対象外とする。動画の対象判定は6-2に従う。
-- [ ] 3-4. [job_runner.py](../../backend/orchestrator/job_runner.py) で、互換変換（画像または動画）が ON のときは `compressible_extensions` を互換変換の対象拡張子だけに絞る（`avif_to_jpeg_compat` が ON なら `'avif'`、`av1_to_h264_compat` が ON なら `VIDEO_EXTENSIONS` を含め、両方 ON ならその和集合とする。`'pdf'`, `'jpg'`, `'jpeg'`, `'png'` は含めない）。この集合は拡張子段階の候補判定であり、worker の通常圧縮を止める3-3の分岐や、動画コーデック判定の代わりにはしない。
-- [ ] 3-5. テストを追加する: 容量が増えても出力されること、動く AVIF は元ファイルが残ること、透過が白になること、互換変換 ON のときは JPEG / PNG / PDF には触れず `.avif` のみ変換されること、OFF のとき `.avif` が対象外のファイルとして扱われること。
-- [ ] 3-6. 対象外という判定を、worker からコピー・CSV・集計まで引き継ぐ。
+- [x] 3-4. [job_runner.py](../../backend/orchestrator/job_runner.py) で、互換変換（画像または動画）が ON のときは `compressible_extensions` を互換変換の対象拡張子だけに絞る（`avif_to_jpeg_compat` が ON なら `'avif'`、`av1_to_h264_compat` が ON なら `VIDEO_EXTENSIONS` を含め、両方 ON ならその和集合とする。`'pdf'`, `'jpg'`, `'jpeg'`, `'png'` は含めない）。この集合は拡張子段階の候補判定であり、worker の通常圧縮を止める3-3の分岐や、動画コーデック判定の代わりにはしない。
+- [x] 3-5. テストを追加する: 容量が増えても出力されること、動く AVIF は元ファイルが残ること、透過が白になること、互換変換 ON のときは JPEG / PNG / PDF には触れず `.avif` のみ変換されること、OFF のとき `.avif` が対象外のファイルとして扱われること。
+- [x] 3-6. 対象外という判定を、worker からコピー・CSV・集計まで引き継ぐ。
   - `WorkerFileResult` に `is_non_target: bool` を追加し、未処理の失敗や中断と対象外を区別する。動画コーデック判定による対象外も `VideoCompressResult` から引き継ぐ。
   - orchestrator は拡張子だけで対象外を再判定せず、worker の確定結果を使う。対象外は `processed=False`、`final_outpath=None`、保持理由なしで返し、元ファイル保持の成功として数えない。
   - ミラー ON では `csv_action_non_target_copy` として元拡張子へコピーし、`csv_action_fallback_copy` と区別する。ミラー OFF ではファイルを出力せず、ログ・CSV の処理種別も圧縮失敗ではなく対象外スキップとして明示する（`csv_action_non_target_skip` を追加）。コピー失敗は明示的な失敗として記録する。

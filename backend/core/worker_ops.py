@@ -18,6 +18,7 @@ from backend.core.image_utils import (
     compress_image_to_avif,
     compress_image_pillow,
     compress_png_pngquant,
+    convert_avif_to_jpeg,
     converted_image_extension,
 )
 from backend.core.pdf_utils import compress_pdf_gs, compress_pdf_native
@@ -25,8 +26,8 @@ from backend.core.video_utils import compress_video_ffmpeg
 from backend.settings import VIDEO_EXTENSIONS
 from shared.locale_catalog import translate
 
-# 旧形式の 20 / 26 要素も受け付け、末尾に画像設定と画像用一時領域を追加する。
-TASK_TUPLE_LENGTH = 28
+# 旧形式の 20 / 26 / 28 要素も受け付け、末尾の互換モード指定は省略可能。
+TASK_TUPLE_LENGTH = 29
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class WorkerFileResult:
     kept_original_reason: Literal['no_gain', 'retention'] | None = None
     cancelled: bool = False
     notes: str = ''
+    is_non_target: bool = False
 
 
 def _t(log_language: str, key: str, **kwargs) -> str:
@@ -77,10 +79,13 @@ def _csv_action_key(
     *,
     kept_original_reason: Literal['no_gain', 'retention'] | None = None,
     cancelled: bool = False,
+    is_non_target: bool = False,
     image_target_extension: str | None = None,
 ) -> str:
     if cancelled:
         return 'csv_action_cancelled'
+    if is_non_target:
+        return 'csv_action_non_target_skip'
     if ext in VIDEO_EXTENSIONS:
         if not processed:
             return 'csv_action_failed'
@@ -121,7 +126,7 @@ def _process_image_task(
     temp_dir: Path | None,
     log_language: str,
 ) -> ImageCompressResult:
-    """既存形式は従来の圧縮器を使い、選択された AVIF 出力だけ新経路へ送る。"""
+    """既存形式は従来の圧縮器を使い、形式変換は専用経路へ送る。"""
     target_extension = converted_image_extension(ext, image_config)
     if target_extension == '.avif':
         if job_control is None or temp_dir is None or original_outpath.suffix.lower() != inpath.suffix.lower():
@@ -132,6 +137,19 @@ def _process_image_task(
             original_outpath,
             quality=image_config.avif_quality,
             speed=image_config.avif_speed,
+            resize_cfg=resize_cfg,
+            job_control=job_control,
+            temp_dir=temp_dir,
+            log_language=log_language,
+        )
+    if target_extension == '.jpg' and ext == 'avif':
+        if job_control is None or temp_dir is None or original_outpath.suffix.lower() != inpath.suffix.lower():
+            raise ValueError('converted image task requires a job control, work directory and original-extension destination')
+        return convert_avif_to_jpeg(
+            inpath,
+            outpath,
+            original_outpath,
+            quality=jpg_quality,
             resize_cfg=resize_cfg,
             job_control=job_control,
             temp_dir=temp_dir,
@@ -157,7 +175,7 @@ def process_single_file(args):
 
     orchestrator からは CSV 用メタデータ込みのタプルが渡される。index 0〜19 は画像・PDF
     の処理に必要な値と CSV 文脈、index 20〜25 は動画処理と停止制御用の値、末尾は画像
-    設定と一時領域である。旧形式のタプルも受け付け、不足分は既定値として扱う。
+    設定・一時領域・ジョブ互換モードである。旧形式のタプルも受け付け、不足分は既定値として扱う。
     """
     args = tuple(args[:TASK_TUPLE_LENGTH]) + (None,) * max(0, TASK_TUPLE_LENGTH - len(args))
     (
@@ -189,6 +207,7 @@ def process_single_file(args):
         video_temp_dir,
         image_config,
         image_temp_dir,
+        compat_mode,
     ) = args  # type: ignore[misc]
 
     inpath = Path(inpath)
@@ -197,6 +216,8 @@ def process_single_file(args):
         image_config = ImageCompressionConfig()
     if not isinstance(image_config, ImageCompressionConfig):
         raise TypeError('image_config must be an ImageCompressionConfig')
+    compat_mode = bool(compat_mode) or image_config.avif_to_jpeg_compat
+    video_compat_mode = bool(getattr(video_config, 'av1_to_h264_compat', False))
 
     try:
         orig_size = inpath.stat().st_size
@@ -226,12 +247,29 @@ def process_single_file(args):
     cancelled = False
     notes = ''
     image_target_extension = converted_image_extension(ext, image_config)
-    is_image_task = ext in {'jpg', 'jpeg', 'png'} or (ext == 'avif' and image_config.avif_to_jpeg_compat)
-    if image_target_extension is None:
+    compatibility_target = (
+        (ext == 'avif' and image_config.avif_to_jpeg_compat)
+        or (ext in VIDEO_EXTENSIONS and video_compat_mode)
+    )
+    is_non_target = (
+        (compat_mode and not compatibility_target)
+        or (ext == 'avif' and not image_config.avif_to_jpeg_compat)
+        or (ext in VIDEO_EXTENSIONS and video_config is None)
+        or (
+            ext not in {'pdf', 'jpg', 'jpeg', 'png', 'avif'}
+            and ext not in VIDEO_EXTENSIONS
+        )
+    )
+    is_image_task = ext in {'jpg', 'jpeg', 'png'} or (
+        ext == 'avif' and image_config.avif_to_jpeg_compat
+    )
+    if image_target_extension is None and not is_non_target:
         outdir = outpath.parent
         if not outdir.exists():
             outdir.mkdir(parents=True, exist_ok=True)
-    if ext in VIDEO_EXTENSIONS and video_config is not None:
+    if is_non_target:
+        base_msg = _t(log_language, 'worker_unsupported', name=inpath.name)
+    elif ext in VIDEO_EXTENSIONS and video_config is not None:
         missing = [
             name
             for name, value in (
@@ -262,6 +300,11 @@ def process_single_file(args):
         kept_original_reason = video_result.kept_original_reason
         cancelled = video_result.cancelled
         notes = ';'.join(video_result.notes)
+        is_non_target = video_result.is_non_target
+        if is_non_target:
+            processed = False
+            final_outpath = None
+            kept_original_reason = None
     elif ext == 'pdf':
         processed = True
         # PDF はエンジン選択があるため、ここでネイティブ系と Ghostscript 系を分岐する。
@@ -309,15 +352,11 @@ def process_single_file(args):
         kept_original_reason = image_result.kept_original_reason
         cancelled = image_result.cancelled
         notes = ';'.join(image_result.notes)
-    else:
-        try:
-            # 対象外ファイルは orchestrator 側で必要ならコピーするため、ここでは理由だけ返す。
-            base_msg = _t(log_language, 'worker_unsupported', name=inpath.name)
-        except Exception as e:
-            base_msg = _t(log_language, 'worker_unsupported_failed', name=inpath.name, exc=e)
 
     try:
-        if final_outpath is not None:
+        if is_non_target:
+            out_size = None
+        elif final_outpath is not None:
             out_size = Path(final_outpath).stat().st_size
         elif is_image_task:
             # 過去の出力があっても、今回配置していない画像のサイズには使わない。
@@ -340,6 +379,7 @@ def process_single_file(args):
         processed,
         kept_original_reason=kept_original_reason,
         cancelled=cancelled,
+        is_non_target=is_non_target,
         image_target_extension=image_target_extension,
     )
     msg = base_msg if out_size is None or (is_image_task and not processed) else compose_worker_message(base_msg, orig_size, out_size, log_language)
@@ -353,4 +393,5 @@ def process_single_file(args):
         kept_original_reason=kept_original_reason,
         cancelled=cancelled,
         notes=notes,
+        is_non_target=is_non_target,
     )

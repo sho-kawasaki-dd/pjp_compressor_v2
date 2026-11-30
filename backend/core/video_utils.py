@@ -83,6 +83,7 @@ class VideoCompressResult:
     kept_original_reason: KeptReason | None = None
     cancelled: bool = False
     notes: tuple[str, ...] = ()  # 保持不可理由・AAC変換トラック・削除したデータストリーム等
+    is_non_target: bool = False
 
 
 class _VideoError(Exception):

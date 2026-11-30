@@ -354,6 +354,84 @@ def compress_image_to_avif(
     )
 
 
+def _image_info_indicates_hdr_or_wide_gamut(info: Mapping[str, Any]) -> bool:
+    parts = [str(key) for key in info]
+    for key, value in info.items():
+        if isinstance(value, bytes):
+            if key == 'icc_profile' and value:
+                try:
+                    profile = ImageCms.ImageCmsProfile(io.BytesIO(value))
+                    parts.append(ImageCms.getProfileDescription(profile))
+                except Exception:
+                    pass
+        elif isinstance(value, (str, int, float)):
+            parts.append(str(value))
+
+    text = ' '.join(parts).casefold().replace('_', ' ').replace('-', ' ')
+    indicators = (
+        'hdr', 'pq', 'hlg', 'smpte 2084', 'bt.2020', 'bt2020', 'rec.2020', 'rec2020',
+        'display p3', 'wide gamut', '10 bit', '12 bit', '16 bit',
+        'bit depth 10', 'bit depth 12', 'bit depth 16',
+    )
+    return any(indicator in text for indicator in indicators)
+
+
+def convert_avif_to_jpeg(
+    input_path: str | Path,
+    output_path: str | Path,
+    original_output_path: str | Path,
+    *,
+    quality: int,
+    resize_cfg: Mapping[str, Any] | None = None,
+    job_control: JobControl,
+    temp_dir: Path,
+    log_language: str = 'ja',
+) -> ImageCompressResult:
+    """Convert a still AVIF to JPEG for compatibility, keeping its source on animation."""
+    src = Path(input_path)
+    safe_quality = _clamp_quality(quality)
+
+    def encode(staged: Path) -> ImageEncodeOutcome:
+        with Image.open(src) as opened:
+            is_animated = bool(getattr(opened, 'is_animated', False)) or getattr(opened, 'n_frames', 1) > 1
+            if is_animated:
+                return ImageEncodeOutcome(
+                    translate(log_language, 'image_kept_original_retention', name=src.name),
+                    retention=True,
+                    notes=('animated_avif',),
+                )
+
+            opened.load()
+            hdr_or_wide_gamut = _image_info_indicates_hdr_or_wide_gamut(opened.info)
+            image, metadata = _prepare_image_for_conversion(opened, resize_cfg)
+            has_alpha = 'A' in image.getbands() or 'transparency' in image.info
+            image = image.convert('RGBA' if has_alpha else 'RGB')
+            if image.mode == 'RGBA':
+                flattened = Image.new('RGB', image.size, (255, 255, 255))
+                flattened.paste(image, mask=image.getchannel('A'))
+                image = flattened
+            image.save(staged, format='JPEG', quality=safe_quality, optimize=True, **metadata)
+
+        notes = ['compat_conversion']
+        if hdr_or_wide_gamut:
+            notes.append('hdr_or_high_bitdepth_flattened')
+        return ImageEncodeOutcome(
+            translate(log_language, 'image_compat_jpeg_success', name=src.name, quality=safe_quality),
+            notes=tuple(notes),
+        )
+
+    return save_converted_image(
+        src,
+        output_path,
+        original_output_path,
+        encode=encode,
+        keep_if_not_smaller=False,
+        job_control=job_control,
+        temp_dir=temp_dir,
+        log_language=log_language,
+    )
+
+
 def compress_image_pillow(input_path, output_path, quality, resize_cfg=None, log_language: str = 'ja'):
     """Pillow を用いて JPEG/PNG を品質指定で保存。必要に応じてリサイズも行う。
 

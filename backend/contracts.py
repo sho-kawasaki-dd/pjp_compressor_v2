@@ -262,6 +262,7 @@ class CompressionRequest:
     avif_quality: int = AVIF_QUALITY_DEFAULT
     avif_speed: int = AVIF_SPEED_DEFAULT
     avif_include_png: bool = AVIF_TARGET_PNG_DEFAULT
+    avif_to_jpeg_compat: bool = False
 
     def __post_init__(self) -> None:
         ImageCompressionConfig(
@@ -269,6 +270,7 @@ class CompressionRequest:
             avif_quality=self.avif_quality,
             avif_speed=self.avif_speed,
             avif_include_png=self.avif_include_png,
+            avif_to_jpeg_compat=self.avif_to_jpeg_compat,
         )
 
     def to_legacy_kwargs(
@@ -313,4 +315,5 @@ class CompressionRequest:
             'avif_quality': self.avif_quality,
             'avif_speed': self.avif_speed,
             'avif_include_png': self.avif_include_png,
+            'avif_to_jpeg_compat': self.avif_to_jpeg_compat,
         }

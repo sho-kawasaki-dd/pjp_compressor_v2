@@ -12,6 +12,7 @@ from backend.core.image_utils import (
     compress_image_to_avif,
     compress_image_pillow,
     compress_png_pngquant,
+    convert_avif_to_jpeg,
     save_converted_image,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     'compress_image_to_avif',
     'compress_image_pillow',
     'compress_png_pngquant',
+    'convert_avif_to_jpeg',
     'save_converted_image',
 ]

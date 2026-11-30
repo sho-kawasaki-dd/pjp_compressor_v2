@@ -89,6 +89,30 @@ def test_avif_request_fails_before_processing_when_pillow_support_is_missing(
     assert not harness.paths.csv_path.exists()
 
 
+def test_avif_to_jpeg_request_fails_before_processing_without_pillow_support(
+    harness: ImageJobHarness,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (harness.paths.input_dir / 'photo.avif').write_bytes(b'avif input')
+    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: CapabilityReport(True, True, None, None))
+
+    with pytest.raises(ValueError, match='AVIF'):
+        job_runner.run_compression_job(
+            input_dir=str(harness.paths.input_dir),
+            output_dir=str(harness.paths.output_dir),
+            jpg_quality=70,
+            png_quality=70,
+            use_pngquant=False,
+            log_func=harness.logs.append,
+            progress_func=lambda *_args: None,
+            stats_func=lambda *_args: None,
+            avif_to_jpeg_compat=True,
+        )
+
+    assert not (harness.paths.output_dir / 'photo.jpg').exists()
+    assert not harness.paths.csv_path.exists()
+
+
 def image_config(input_ext: str) -> ImageCompressionConfig:
     if input_ext == 'avif':
         return ImageCompressionConfig(avif_to_jpeg_compat=True)
@@ -131,6 +155,106 @@ def install_simulated_encoder(
 
     monkeypatch.setattr(worker_ops, '_process_image_task', fake_image_task)
     return seen
+
+
+@pytest.mark.parametrize('mirror', [False, True])
+def test_compat_mode_converts_only_avif_and_excludes_non_targets_from_totals(
+    harness: ImageJobHarness,
+    monkeypatch: pytest.MonkeyPatch,
+    mirror: bool,
+) -> None:
+    sources = {
+        'compat.avif': b'a' * 100,
+        'ordinary.jpg': b'jpeg input',
+        'screenshot.png': b'png input',
+        'document.pdf': b'pdf input',
+    }
+    for name, payload in sources.items():
+        (harness.paths.input_dir / name).write_bytes(payload)
+
+    config = ImageCompressionConfig(avif_to_jpeg_compat=True)
+
+    def encode(path: Path, _control: JobControl) -> image_utils.ImageEncodeOutcome:
+        path.write_bytes(b'j' * 150)
+        return image_utils.ImageEncodeOutcome('encoded')
+
+    seen = install_simulated_encoder(monkeypatch, config, encode)
+    harness.run(avif_to_jpeg_compat=True, copy_non_target_files=mirror)
+
+    converted = harness.paths.output_dir / 'compat.jpg'
+    assert converted.read_bytes() == b'j' * 150
+    for name in ('ordinary.jpg', 'screenshot.png', 'document.pdf'):
+        output = harness.paths.output_dir / name
+        assert output.exists() is mirror
+        if mirror:
+            assert output.read_bytes() == sources[name]
+
+    with harness.paths.csv_path.open(newline='', encoding='utf-8') as handle:
+        rows = list(csv.DictReader(handle))
+    actions = {
+        row[tlog('ja', 'csv_header_input_path')]: row[tlog('ja', 'csv_header_action')]
+        for row in rows
+    }
+    assert actions['compat.avif'] == tlog('ja', 'csv_action_compat_jpeg')
+    expected_non_target_action = tlog('ja', 'csv_action_non_target_copy' if mirror else 'csv_action_non_target_skip')
+    assert all(actions[name] == expected_non_target_action for name in sources if name != 'compat.avif')
+    assert all(
+        row[tlog('ja', 'csv_header_output_path')] == (
+            row[tlog('ja', 'csv_header_input_path')] if mirror else ''
+        )
+        for row in rows if row[tlog('ja', 'csv_header_input_path')] != 'compat.avif'
+    )
+    assert seen == [config]
+    assert harness.stats == [(100, 150, -50, -50.0)]
+    assert harness.progress[-1] == (4, 4)
+    assert any('圧縮対象 1 件' in message for message in harness.logs)
+    if not mirror:
+        assert any(tlog('ja', 'log_non_target_skip') in message for message in harness.logs)
+
+
+@pytest.mark.parametrize('mirror', [False, True])
+def test_avif_without_compat_mode_is_skipped_or_mirrored_as_non_target(
+    harness: ImageJobHarness,
+    mirror: bool,
+) -> None:
+    source = harness.paths.input_dir / 'photo.avif'
+    source.write_bytes(b'avif input')
+
+    harness.run(copy_non_target_files=mirror)
+
+    output = harness.paths.output_dir / source.name
+    assert output.exists() is mirror
+    if mirror:
+        assert output.read_bytes() == source.read_bytes()
+    row = harness.row()
+    assert row[tlog('ja', 'csv_header_action')] == tlog(
+        'ja',
+        'csv_action_non_target_copy' if mirror else 'csv_action_non_target_skip',
+    )
+    assert row[tlog('ja', 'csv_header_output_path')] == (source.name if mirror else '')
+    assert harness.stats == [(0, 0, 0, 0.0)]
+    assert harness.progress[-1] == (1, 1)
+
+
+def test_non_target_mirror_copy_failure_is_recorded_as_failure(
+    harness: ImageJobHarness,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = harness.paths.input_dir / 'photo.avif'
+    source.write_bytes(b'avif input')
+
+    def fail_copy(*_args, **_kwargs):
+        raise OSError('copy denied')
+
+    monkeypatch.setattr(job_runner.shutil, 'copy2', fail_copy)
+    harness.run(copy_non_target_files=True)
+
+    row = harness.row()
+    assert row[tlog('ja', 'csv_header_action')] == tlog('ja', 'csv_action_failed')
+    assert row[tlog('ja', 'csv_header_output_path')] == ''
+    assert not (harness.paths.output_dir / source.name).exists()
+    assert any(tlog('ja', 'log_copy_failed') in message for message in harness.logs)
+    assert harness.stats == [(0, 0, 0, 0.0)]
 
 
 def candidate(name: str, csv_input: str | None = None) -> job_runner._TaskCandidate:

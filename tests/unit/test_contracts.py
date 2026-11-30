@@ -183,6 +183,7 @@ def test_compression_request_to_legacy_kwargs_includes_debug_mode() -> None:
         debug_mode=True,
         copy_non_target_files=False,
         log_language='ja',
+        avif_to_jpeg_compat=True,
     )
 
     log_messages: list[str] = []
@@ -203,6 +204,7 @@ def test_compression_request_to_legacy_kwargs_includes_debug_mode() -> None:
     assert kwargs['avif_quality'] == 60
     assert kwargs['avif_speed'] == 6
     assert kwargs['avif_include_png'] is False
+    assert kwargs['avif_to_jpeg_compat'] is True
     request_with_video = replace(request, video_config=VideoCompressionConfig(crf=28))
     assert request_with_video.to_legacy_kwargs(print, lambda c, t: None, lambda *a: None)['video_config'].crf == 28
     assert request.log_language == 'ja'

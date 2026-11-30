@@ -309,6 +309,155 @@ def test_compat_conversion_keeps_larger_output_and_records_note(image_workspace,
     assert not list(work.glob('.pjp_tmp_*'))
 
 
+def test_convert_avif_to_jpeg_publishes_larger_output_and_marks_size_increase(
+    image_workspace,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if not features.check('avif'):
+        pytest.skip('Pillow has no AVIF support')
+    output, work = image_workspace
+    source = tmp_path / 'photo.avif'
+    Image.new('RGB', (8, 8), 'red').save(source, format='AVIF')
+    output_path = output / 'photo.jpg'
+    original_save = Image.Image.save
+
+    def save_larger_jpeg(image, fp, format=None, **kwargs) -> None:
+        if format == 'JPEG':
+            Path(fp).write_bytes(b'j' * (source.stat().st_size + 1))
+            return
+        original_save(image, fp, format=format, **kwargs)
+
+    monkeypatch.setattr(Image.Image, 'save', save_larger_jpeg)
+    result = image_utils.convert_avif_to_jpeg(
+        source,
+        output_path,
+        output / source.name,
+        quality=70,
+        job_control=JobControl(),
+        temp_dir=work,
+    )
+
+    assert result.ok and not result.kept_original
+    assert result.final_outpath == str(output_path)
+    assert result.notes == ('compat_conversion', 'size_increased')
+    assert output_path.stat().st_size > source.stat().st_size
+
+
+def test_convert_avif_to_jpeg_flattens_transparency_to_white(image_workspace, tmp_path: Path) -> None:
+    if not features.check('avif'):
+        pytest.skip('Pillow has no AVIF support')
+    output, work = image_workspace
+    source = tmp_path / 'transparent.avif'
+    image = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+    image.putpixel((8, 8), (255, 0, 0, 255))
+    image.save(source, format='AVIF', quality=100)
+    output_path = output / 'transparent.jpg'
+
+    result = image_utils.convert_avif_to_jpeg(
+        source,
+        output_path,
+        output / source.name,
+        quality=95,
+        job_control=JobControl(),
+        temp_dir=work,
+    )
+
+    assert result.ok and result.final_outpath == str(output_path)
+    with Image.open(output_path) as converted:
+        assert converted.mode == 'RGB'
+        assert min(converted.getpixel((1, 1))) >= 245
+
+
+def test_convert_avif_to_jpeg_orients_resizes_and_preserves_exif_and_icc(
+    image_workspace,
+    tmp_path: Path,
+) -> None:
+    if not features.check('avif'):
+        pytest.skip('Pillow has no AVIF support')
+    output, work = image_workspace
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+    exif = Image.Exif()
+    exif[274] = 6
+    exif[270] = 'metadata retained'
+    source = tmp_path / 'oriented.avif'
+    Image.new('RGB', (80, 40), 'green').save(
+        source,
+        format='AVIF',
+        exif=exif,
+        icc_profile=profile,
+    )
+    output_path = output / 'oriented.jpg'
+
+    result = image_utils.convert_avif_to_jpeg(
+        source,
+        output_path,
+        output / source.name,
+        quality=90,
+        resize_cfg={'enabled': True, 'mode': 'long_edge', 'long_edge': 40},
+        job_control=JobControl(),
+        temp_dir=work,
+    )
+
+    assert result.ok and result.final_outpath == str(output_path)
+    with Image.open(output_path) as converted:
+        assert converted.size == (20, 40)
+        assert converted.getexif().get(274, 1) == 1
+        assert converted.getexif()[270] == 'metadata retained'
+        assert converted.info['icc_profile'] == profile
+
+
+def test_hdr_or_wide_gamut_metadata_is_detected() -> None:
+    assert image_utils._image_info_indicates_hdr_or_wide_gamut({
+        'color_primaries': 'BT.2020',
+    })
+    assert image_utils._image_info_indicates_hdr_or_wide_gamut({
+        'bit_depth': 10,
+    })
+    assert not image_utils._image_info_indicates_hdr_or_wide_gamut({
+        'icc_profile': ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes(),
+    })
+
+
+def test_convert_animated_avif_retains_source_without_encoding(
+    image_workspace,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output, work = image_workspace
+    source = tmp_path / 'animated.avif'
+    source.write_bytes(b'animated source')
+
+    class AnimatedImage:
+        info: dict[str, object] = {}
+        is_animated = True
+        n_frames = 2
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args) -> None:
+            return None
+
+    monkeypatch.setattr(image_utils.Image, 'open', lambda _path: AnimatedImage())
+    output_path = output / 'animated.jpg'
+    result = image_utils.convert_avif_to_jpeg(
+        source,
+        output_path,
+        output / source.name,
+        quality=70,
+        job_control=JobControl(),
+        temp_dir=work,
+    )
+
+    assert result.ok and result.kept_original
+    assert result.kept_original_reason == 'retention'
+    assert result.notes == ('animated_avif',)
+    assert result.final_outpath == str(output / source.name)
+    assert (output / source.name).read_bytes() == source.read_bytes()
+    assert not output_path.exists()
+
+
 def test_published_temporary_files_are_not_reported_as_cleanup_failures(
     image_workspace,
     tmp_path: Path,
