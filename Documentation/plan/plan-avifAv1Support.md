@@ -151,21 +151,21 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 - [x] 4-1. ビルドスクリプトを作る。[build_ffmpeg_x264.sh](../../scripts/build_ffmpeg_x264.sh) を元に [build_ffmpeg_x264_av1.sh](../../scripts/build_ffmpeg_x264_av1.sh) を作り、`--enable-libsvtav1 --enable-libdav1d` を追加する。x264 は残す（ライセンスは GPLv3 のまま）。
   - `SVT-AV1` は **CMake**（`cmake`）、`dav1d` は **Meson + Ninja**（`meson`, `ninja`）でビルドするため、スクリプト冒頭の必須ツール確認に `cmake`, `meson`, `ninja` を追加し、それぞれ静的ライブラリ（`-DBUILD_SHARED_LIBS=OFF`、`--default-library=static`）としてビルド・インストールしてから FFmpeg を configure する。
 - [x] 4-2. SVT-AV1 と dav1d のソースを用意し、バージョンを固定して SHA256 を記録する（詳細は [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json)）。
-- [ ] 4-3. ビルド後に、次を確認する。
+- [x] 4-3. ビルド後に、次を確認する。（2026-11-30 完了。記録: [audit](../ffmpeg-distribution-audit.md)）
   - エンコーダーの一覧に `libx264`、`libsvtav1`、`aac` がある。
   - デコーダーの一覧に `libdav1d` がある。
   - HEVC の encoder / decoder / parser が無効のままである。
   - `config_components.h` を確認した。
-- [ ] 4-4. 新しいマニフェスト（例: `ffmpeg-x264-av1-manifest.json`）を作り、バイナリの SHA256 を固定する。
-- [ ] 4-5. ライセンス文を [vendor/ffmpeg-windows/licenses/](../../vendor/ffmpeg-windows/licenses/) に追加する。
+- [x] 4-4. 新しいマニフェストを作り、バイナリの SHA256 を固定する。既存の [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json) を更新して使う（状態は `built_verified_awaiting_approval`。承認時に `approved_for_redistribution` へ更新する）。
+- [x] 4-5. ライセンス文を用意する。候補の `package/licenses/` に SVT-AV1（BSD-3-Clause-Clear・AOM Patent License 1.0）と dav1d（BSD-2-Clause）を収録し、`NOTICE.txt` も更新して、ハッシュをマニフェストに記録した。配布検証は承認済みマニフェストとの完全一致を要求するため、[vendor/ffmpeg-windows/licenses/](../../vendor/ffmpeg-windows/licenses/) と `README.txt` への反映は 4-10 で行う。
   - SVT-AV1: BSD-3-Clause-Clear と、AOM の特許ライセンス（AOM Patent License）
   - dav1d: BSD-2-Clause
   - `NOTICE.txt` と `README.txt` も更新する。
 - [x] 4-6. 配布の検証を更新する: [verify_ffmpeg_distribution.py](../../scripts/verify_ffmpeg_distribution.py)、`tests/unit/test_ffmpeg_distribution.py`、[pjp_compressor.iss](../../pjp_compressor.iss)、[vendor_zip.ps1](../../vendor_zip.ps1)。候補ビルドは明示的に選択したマニフェストが承認済みの場合だけ配布検証を通る。
-- [ ] 4-7. [ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md) に、今回のビルドの監査記録を追記する。
+- [x] 4-7. [ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md) に、今回のビルドの監査記録を追記する。
 - [x] 4-8. GitHub Release に掲載するソースを用意する: `svt-av1-source.tar.gz` と `dav1d-source.tar.gz`（候補ビルド用に生成。再配布承認後に掲載する）。
 - [ ] 4-9. **【承認ゲート】ユーザーから配布の再承認を得る。** 承認を得るまでは vendor に配置せず、配布物にも入れない。
-- [ ] 4-10. 承認を得たら、vendor のバイナリを差し替え、マニフェストの状態を `approved_for_redistribution` に更新する。
+- [ ] 4-10. 承認を得たら、vendor のバイナリとライセンス文（SVT-AV1・dav1d・`NOTICE.txt`・`README.txt`）を差し替え、マニフェストの状態を `approved_for_redistribution` に更新し、`DEFAULT_MANIFEST_NAME` と [vendor_zip.ps1](../../vendor_zip.ps1) の既定マニフェストを切り替える。
 
 ---
 
@@ -322,3 +322,4 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 | 2026-11-06 | フェーズ1を実装。画像と動画で停止安全な配置処理を共有し、画像の所有確認付き作業領域・元拡張子へのフォールバック・CSV/集計を追加。形式変換器はフェーズ2・3に残し、共通基盤の両方向テストではエンコーダーを模擬 |
 | 2026-11-30 | D-13・D-14を決定: 画像の通常圧縮用選択値を保持して mapper で実効値を正規化し、動画有効設定 OFF 時は動画互換変換も OFF にする方針を記録 |
 | 2026-11-30 | フェーズ2を実装。Pillow AVIF 対応検出、AVIF 出力経路、既定設定・契約・元画像保持およびメタデータ検証を追加 |
+| 2026-11-30 | フェーズ4のビルド・検証（4-3・4-4・4-5・4-7）を完了。候補FFmpegを実ビルドしてマニフェストに固定し、全テスト463件成功。4-9（配布の再承認）と4-10（vendor差し替え）は承認待ち。SVT-AV1 は preset 10 以上で警告を出すため、5-8 のプリセット対応は要見直し |

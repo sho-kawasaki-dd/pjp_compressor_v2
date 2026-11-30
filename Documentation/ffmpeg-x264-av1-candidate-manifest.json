@@ -1,17 +1,61 @@
 {
   "manifest_version": 1,
   "created": "2026-11-30",
-  "status": "build_pending",
+  "status": "built_verified_awaiting_approval",
   "product": "pjp_compressor_v2",
   "artifact": {
     "name": "FFmpeg x264 + SVT-AV1 + dav1d candidate",
     "target": "Windows x86_64",
-    "binaries": [],
+    "binaries": [
+      {
+        "name": "ffmpeg.exe",
+        "local_path": "build/ffmpeg-x264-av1-candidate/package/bin/ffmpeg.exe",
+        "size_bytes": 40576000,
+        "sha256": "89d76a29182c611ebc6ce2fdc8f0d471bac41b93ded41e1b50058711972501ad",
+        "built_from": [
+          "ffmpeg-source.tar.gz",
+          "x264-source.tar.gz",
+          "svt-av1-source.tar.gz",
+          "dav1d-source.tar.gz"
+        ]
+      },
+      {
+        "name": "ffprobe.exe",
+        "local_path": "build/ffmpeg-x264-av1-candidate/package/bin/ffprobe.exe",
+        "size_bytes": 40355840,
+        "sha256": "146613ee5dfffe24a3a8eb3404a580de54124b295ca62b48c446c66b35ad3014",
+        "built_from": [
+          "ffmpeg-source.tar.gz",
+          "x264-source.tar.gz",
+          "svt-av1-source.tar.gz",
+          "dav1d-source.tar.gz"
+        ]
+      }
+    ],
     "approval": null
   },
   "sources": [
     {
+      "name": "ffmpeg-source.tar.gz",
+      "local_path": "build/ffmpeg-x264-av1-candidate/audit/ffmpeg-source.tar.gz",
+      "size_bytes": 17323112,
+      "sha256": "bfbb1d6c80bf4519449438a5992d2e683436236a78441fd9f1626278ed4fb647",
+      "upstream_version": "9.0.2",
+      "upstream_ref": "n9.0.2",
+      "provenance_note": "Identical to the archive of the approved x264-only build."
+    },
+    {
+      "name": "x264-source.tar.gz",
+      "local_path": "build/ffmpeg-x264-av1-candidate/audit/x264-source.tar.gz",
+      "size_bytes": 1038681,
+      "sha256": "7c418cc9d31e4c5f1029a3a845e54a9cdfe9dbecfe49d6ede16bd663ec8d7ed2",
+      "upstream_repository": "https://code.videolan.org/videolan/x264.git",
+      "upstream_commit": "0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee",
+      "provenance_note": "Identical to the archive of the approved x264-only build."
+    },
+    {
       "name": "svt-av1-source.tar.gz",
+      "local_path": "build/ffmpeg-x264-av1-candidate/audit/svt-av1-source.tar.gz",
       "download_url": "https://github.com/AOMediaCodec/SVT-AV1/archive/refs/tags/v4.0.0.tar.gz",
       "upstream_version": "4.0.0",
       "upstream_ref": "v4.0.0",
@@ -21,6 +65,7 @@
     },
     {
       "name": "dav1d-source.tar.gz",
+      "local_path": "build/ffmpeg-x264-av1-candidate/audit/dav1d-source.tar.gz",
       "download_url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.3/dav1d-1.5.3.tar.xz",
       "upstream_version": "1.5.3",
       "upstream_ref": "1.5.3",
@@ -33,20 +78,74 @@
     }
   ],
   "build": {
-    "configuration": "Static Windows x86_64 build; existing FFmpeg 9.0.2 and x264 sources plus pinned SVT-AV1 4.0.0 and dav1d 1.5.3; GPLv3; libx264, libsvtav1, libdav1d enabled; HEVC components disabled.",
+    "configuration": "Static Windows x86_64 build; existing FFmpeg 9.0.2 and x264 sources plus pinned SVT-AV1 4.0.0 and dav1d 1.5.3; GPLv3; libx264, libsvtav1, libdav1d enabled; autodetection, network, avdevice, ffplay and hardware acceleration disabled; HEVC encoder, decoder, parser, HEVC-specific bitstream filters, raw demuxer and muxer disabled; x265 not included.",
+    "patches": "No source patches were applied.",
     "build_script": {
       "name": "build_ffmpeg_x264_av1.sh",
-      "local_path": "scripts/build_ffmpeg_x264_av1.sh"
+      "local_path": "build/ffmpeg-x264-av1-candidate/audit/build_ffmpeg_x264_av1.sh",
+      "sha256": "14705a7560add145ed2bf608487286b9a4d349385c18400e2fcb3f578599b62b"
     },
-    "state": "not_built"
+    "toolchain_record": "build/ffmpeg-x264-av1-candidate/audit/toolchain.txt",
+    "state": "built",
+    "built_on": "2026-11-30"
   },
+  "license_notices": [
+    {
+      "name": "FFmpeg-COPYING.GPLv3",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/FFmpeg-COPYING.GPLv3",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    },
+    {
+      "name": "FFmpeg-LICENSE.md",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/FFmpeg-LICENSE.md",
+      "sha256": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af"
+    },
+    {
+      "name": "x264-COPYING",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/x264-COPYING",
+      "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670"
+    },
+    {
+      "name": "FFmpeg-CREDITS",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/FFmpeg-CREDITS",
+      "sha256": "28ecc96d495fa5ad48c76739a8f8d2c8980548d7a171585a6eb3f27a9ac8e4a2"
+    },
+    {
+      "name": "SVT-AV1-LICENSE.md",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/SVT-AV1-LICENSE.md",
+      "sha256": "0acc2fcb27472bdc9aaf8b71f37055bbdac4f54671b7d922f241bd7fcd0dd3e6"
+    },
+    {
+      "name": "SVT-AV1-PATENTS.md",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/SVT-AV1-PATENTS.md",
+      "sha256": "20678ab10402659106dc4c147c97b2a6e94b5c0695415e15a8f195ebc3547922"
+    },
+    {
+      "name": "dav1d-COPYING",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/dav1d-COPYING",
+      "sha256": "dd92c3c2247c5651606fc23a5e2d6a1ebc5ace9a3e49cbde0e12f05ad1cb1ee5"
+    },
+    {
+      "name": "NOTICE.txt",
+      "local_path": "build/ffmpeg-x264-av1-candidate/package/licenses/NOTICE.txt",
+      "sha256": "bae5c402bb25bb57c211c1c9af4cabe91d465dc617155f3e81adb28ef26680f2"
+    }
+  ],
   "verification": {
-    "binary_hashes_recorded": false,
-    "config_components_reviewed": false,
-    "encoder_decoder_lists_reviewed": false
+    "binary_hashes_recorded": true,
+    "config_components_reviewed": true,
+    "encoder_decoder_lists_reviewed": true,
+    "dll_imports": "bcrypt.dll, KERNEL32.dll, msvcrt.dll, SHELL32.dll (both executables)",
+    "av1_roundtrip": "libsvtav1 encode (codec av1), default and libdav1d decode, libdav1d to libx264 transcode (codec h264) all succeeded.",
+    "pytest_passed": 463,
+    "pytest_skipped": 1,
+    "test_record": "build/ffmpeg-x264-av1-candidate/audit/test-result.json",
+    "details": "Verified 2026-11-30. App tests used the candidate binaries; stock FFmpeg only generated test inputs. HEVC inputs were copied unchanged with zero encoding calls. The one skip is a Tk runtime issue unrelated to FFmpeg."
   },
   "distribution_caveats": [
     "This candidate is not approved for redistribution and must not replace the currently approved vendor binaries.",
-    "Do not change status to approved_for_redistribution until the build, audit, license notices, and user approval gate are complete."
+    "Do not change status to approved_for_redistribution until the user approval gate (plan 4-9) is complete.",
+    "A release that distributes these binaries must make ffmpeg-source.tar.gz, x264-source.tar.gz, svt-av1-source.tar.gz and dav1d-source.tar.gz, the applicable notices, and the build information available alongside the installer.",
+    "This project approval is not legal advice or a warranty that third-party license, patent, or other rights requirements have been independently adjudicated."
   ]
 }
