@@ -1,5 +1,7 @@
 ; Save this file in the project root as installer.iss
 ; MyAppVersion is supplied by compressor_launcher.ps1 from pyproject.toml.
+; Build the dist directory with compressor_launcher_tkinter.spec so its FFmpeg
+; manifest check runs before Inno Setup packages the application.
 
 #define MyAppName "PDF_JPG_PNG_Compressor"
 #define MyAppPublisher "Kawasaki Sho"

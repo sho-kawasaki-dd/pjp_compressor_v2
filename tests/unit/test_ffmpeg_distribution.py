@@ -69,3 +69,48 @@ def test_verify_ffmpeg_vendor_rejects_hash_mismatch(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match='hash mismatch'):
         verify_ffmpeg_vendor(tmp_path)
+
+
+def test_verify_ffmpeg_vendor_rejects_unapproved_manifest(tmp_path: Path) -> None:
+    _write_test_distribution(tmp_path)
+    current_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-only-manifest.json'
+    candidate_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-av1-candidate-manifest.json'
+    candidate_manifest.write_text(
+        current_manifest.read_text(encoding='utf-8').replace(
+            '"approved_for_redistribution"',
+            '"build_pending"',
+        ),
+        encoding='utf-8',
+    )
+
+    with pytest.raises(ValueError, match='not approved'):
+        verify_ffmpeg_vendor(
+            tmp_path,
+            manifest_name='ffmpeg-x264-av1-candidate-manifest.json',
+        )
+
+
+def test_verify_ffmpeg_vendor_accepts_manifest_specific_licenses(tmp_path: Path) -> None:
+    _write_test_distribution(tmp_path)
+    current_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-only-manifest.json'
+    manifest = json.loads(current_manifest.read_text(encoding='utf-8'))
+    candidate_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-av1-candidate-manifest.json'
+    license_dir = tmp_path / 'vendor' / 'ffmpeg-windows' / 'licenses'
+    for name, content in {
+        'SVT-AV1-LICENSE.md': b'SVT-AV1 license',
+        'SVT-AV1-PATENTS.md': b'AOM patent license',
+        'dav1d-COPYING': b'dav1d license',
+    }.items():
+        (license_dir / name).write_bytes(content)
+        manifest['license_notices'].append({
+            'name': name,
+            'sha256': hashlib.sha256(content).hexdigest(),
+        })
+    candidate_manifest.write_text(json.dumps(manifest), encoding='utf-8')
+
+    verified = verify_ffmpeg_vendor(
+        tmp_path,
+        manifest_name='ffmpeg-x264-av1-candidate-manifest.json',
+    )
+
+    assert {path.name for path in verified} == {'ffmpeg.exe', 'ffprobe.exe'}

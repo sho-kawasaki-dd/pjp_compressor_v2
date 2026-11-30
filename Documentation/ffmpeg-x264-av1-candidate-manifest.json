@@ -1,0 +1,52 @@
+{
+  "manifest_version": 1,
+  "created": "2026-11-30",
+  "status": "build_pending",
+  "product": "pjp_compressor_v2",
+  "artifact": {
+    "name": "FFmpeg x264 + SVT-AV1 + dav1d candidate",
+    "target": "Windows x86_64",
+    "binaries": [],
+    "approval": null
+  },
+  "sources": [
+    {
+      "name": "svt-av1-source.tar.gz",
+      "download_url": "https://github.com/AOMediaCodec/SVT-AV1/archive/refs/tags/v4.0.0.tar.gz",
+      "upstream_version": "4.0.0",
+      "upstream_ref": "v4.0.0",
+      "upstream_commit": "6dbe8506261ce72c8886c82ffed5bf1608ab12aa",
+      "size_bytes": 10937179,
+      "sha256": "4bb19aa82d6dfc7f53e074a7e86e25175c59dce1b4286f4780ec9b6483f45774"
+    },
+    {
+      "name": "dav1d-source.tar.gz",
+      "download_url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.3/dav1d-1.5.3.tar.xz",
+      "upstream_version": "1.5.3",
+      "upstream_ref": "1.5.3",
+      "upstream_commit": "b546257f770768b2c88258c533da38b91a06f737",
+      "upstream_archive_name": "dav1d-1.5.3.tar.xz",
+      "upstream_archive_sha256": "732010aa5ef461fa93355ed2c6c5fedb48ddc4b74e697eaabe8907eaeb943011",
+      "repackaging": "Repacked from the official tar.xz source into a deterministic tar.gz for release.",
+      "size_bytes": 1691035,
+      "sha256": "37b82f7402cc5235acdc03977e558bd51647b558eec55d795a226783893c7952"
+    }
+  ],
+  "build": {
+    "configuration": "Static Windows x86_64 build; existing FFmpeg 9.0.2 and x264 sources plus pinned SVT-AV1 4.0.0 and dav1d 1.5.3; GPLv3; libx264, libsvtav1, libdav1d enabled; HEVC components disabled.",
+    "build_script": {
+      "name": "build_ffmpeg_x264_av1.sh",
+      "local_path": "scripts/build_ffmpeg_x264_av1.sh"
+    },
+    "state": "not_built"
+  },
+  "verification": {
+    "binary_hashes_recorded": false,
+    "config_components_reviewed": false,
+    "encoder_decoder_lists_reviewed": false
+  },
+  "distribution_caveats": [
+    "This candidate is not approved for redistribution and must not replace the currently approved vendor binaries.",
+    "Do not change status to approved_for_redistribution until the build, audit, license notices, and user approval gate are complete."
+  ]
+}

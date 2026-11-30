@@ -1,10 +1,14 @@
 <#
     このスクリプトは、プロジェクトルート直下の vendor フォルダーを ZIP にまとめる。
-    ffmpeg-windows は承認済み x264-only ビルドのハッシュを検証してから含める。
+    ffmpeg-windows は指定マニフェストで承認済みのビルドだけを含める。
 
     実行時のカレントディレクトリに依存しないよう、スクリプト自身の配置場所を基準に
     vendor フォルダーと出力先 ZIP を決定する。
 #>
+param(
+    [string]$FfmpegManifest = 'ffmpeg-x264-only-manifest.json'
+)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -18,9 +22,9 @@ if (-not (Test-Path -LiteralPath $vendorPath -PathType Container)) {
 
 if (Test-Path -LiteralPath (Join-Path $vendorPath 'ffmpeg-windows')) {
     $verifier = Join-Path $rootPath 'scripts/verify_ffmpeg_distribution.py'
-    & python $verifier
+    & python $verifier --manifest $FfmpegManifest
     if ($LASTEXITCODE -ne 0) {
-        throw '承認済み x264-only FFmpeg の検証に失敗しました。vendor.zip は作成しません。'
+        throw '承認済み FFmpeg の検証に失敗しました。vendor.zip は作成しません。'
     }
 }
 

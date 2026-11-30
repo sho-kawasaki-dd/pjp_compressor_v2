@@ -148,9 +148,9 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ4: FFmpeg の作り直しと配布の再承認（フェーズ5・6 の前提）
 
-- [ ] 4-1. ビルドスクリプトを作る。[build_ffmpeg_x264.sh](../../scripts/build_ffmpeg_x264.sh) を元に `build_ffmpeg_x264_av1.sh` を作り、`--enable-libsvtav1 --enable-libdav1d` を追加する。x264 は残す（ライセンスは GPLv3 のまま）。
+- [x] 4-1. ビルドスクリプトを作る。[build_ffmpeg_x264.sh](../../scripts/build_ffmpeg_x264.sh) を元に [build_ffmpeg_x264_av1.sh](../../scripts/build_ffmpeg_x264_av1.sh) を作り、`--enable-libsvtav1 --enable-libdav1d` を追加する。x264 は残す（ライセンスは GPLv3 のまま）。
   - `SVT-AV1` は **CMake**（`cmake`）、`dav1d` は **Meson + Ninja**（`meson`, `ninja`）でビルドするため、スクリプト冒頭の必須ツール確認に `cmake`, `meson`, `ninja` を追加し、それぞれ静的ライブラリ（`-DBUILD_SHARED_LIBS=OFF`、`--default-library=static`）としてビルド・インストールしてから FFmpeg を configure する。
-- [ ] 4-2. SVT-AV1 と dav1d のソースを用意し、バージョンを固定して SHA256 を記録する。
+- [x] 4-2. SVT-AV1 と dav1d のソースを用意し、バージョンを固定して SHA256 を記録する（詳細は [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json)）。
 - [ ] 4-3. ビルド後に、次を確認する。
   - エンコーダーの一覧に `libx264`、`libsvtav1`、`aac` がある。
   - デコーダーの一覧に `libdav1d` がある。
@@ -161,9 +161,9 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - SVT-AV1: BSD-3-Clause-Clear と、AOM の特許ライセンス（AOM Patent License）
   - dav1d: BSD-2-Clause
   - `NOTICE.txt` と `README.txt` も更新する。
-- [ ] 4-6. 配布の検証を更新する: [verify_ffmpeg_distribution.py](../../scripts/verify_ffmpeg_distribution.py)、`tests/unit/test_ffmpeg_distribution.py`、[pjp_compressor.iss](../../pjp_compressor.iss)、[vendor_zip.ps1](../../vendor_zip.ps1)。
+- [x] 4-6. 配布の検証を更新する: [verify_ffmpeg_distribution.py](../../scripts/verify_ffmpeg_distribution.py)、`tests/unit/test_ffmpeg_distribution.py`、[pjp_compressor.iss](../../pjp_compressor.iss)、[vendor_zip.ps1](../../vendor_zip.ps1)。候補ビルドは明示的に選択したマニフェストが承認済みの場合だけ配布検証を通る。
 - [ ] 4-7. [ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md) に、今回のビルドの監査記録を追記する。
-- [ ] 4-8. GitHub Release に掲載するソースを用意する: `svt-av1-source.tar.gz` と `dav1d-source.tar.gz`。
+- [x] 4-8. GitHub Release に掲載するソースを用意する: `svt-av1-source.tar.gz` と `dav1d-source.tar.gz`（候補ビルド用に生成。再配布承認後に掲載する）。
 - [ ] 4-9. **【承認ゲート】ユーザーから配布の再承認を得る。** 承認を得るまでは vendor に配置せず、配布物にも入れない。
 - [ ] 4-10. 承認を得たら、vendor のバイナリを差し替え、マニフェストの状態を `approved_for_redistribution` に更新する。
 

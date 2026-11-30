@@ -1,6 +1,25 @@
 # FFmpeg 配布物の調査記録
 
-調査更新日: 2026-11-02
+調査更新日: 2026-11-30
+
+## AV1対応候補（2026-11-30、未ビルド・未承認）
+
+フェーズ4の候補として、既存のFFmpeg 9.0.2 / x264構成にSVT-AV1 4.0.0とdav1d 1.5.3を静的リンクするビルドスクリプトを追加しました。上流タグとコミット、取得したソースアーカイブのSHA256は[候補マニフェスト](ffmpeg-x264-av1-candidate-manifest.json)に記録しています。アーカイブは `build/ffmpeg-x264-av1-sources/` に配置しています。
+
+候補ビルドはまだ実行・検証しておらず、実行ファイルのハッシュ・生成設定・ライセンス同梱内容も未確認です。この候補は再配布承認されていません。`vendor/ffmpeg-windows/`、インストーラー、`vendor.zip` は現在の承認済みx264-onlyビルドのままです。ビルド検証と再配布の明示的な承認が完了するまで、候補を配布物へ追加しません。
+
+候補を再現するビルドスクリプトは、現在のFFmpegとx264ソースディレクトリに加えて、次の固定アーカイブを受け取ります。SHA256はスクリプト内でも照合し、改変・別バージョンのアーカイブを拒否します。
+
+```bash
+bash scripts/build_ffmpeg_x264_av1.sh \
+  '<FFmpeg 9.0.2 source directory>' \
+  '<x264 source directory>' \
+  'build/ffmpeg-x264-av1-sources/svt-av1-source.tar.gz' \
+  'build/ffmpeg-x264-av1-sources/dav1d-source.tar.gz' \
+  'build/ffmpeg-x264-av1-candidate'
+```
+
+実行には従来のMinGW/MSYS2ビルドツールに加え、CMake、Meson、Ninjaが必要です。候補の実ビルド・config_components.h・エンコーダー/デコーダー・ライセンス文・バイナリSHA256は、ツールチェーンが揃った環境で確認してからマニフェストへ記録します。
 
 ## 結論
 
