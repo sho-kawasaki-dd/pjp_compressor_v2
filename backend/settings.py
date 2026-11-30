@@ -25,6 +25,12 @@ PDF_LOSSLESS_OPTIONS_DEFAULT = {
     'remove_unreferenced': True,
 }
 
+# 画像形式変換は既定で無効。AVIF の対象 PNG も明示的に選択した場合だけにする。
+IMAGE_OUTPUT_FORMAT_DEFAULT = 'original'
+AVIF_QUALITY_DEFAULT = 60
+AVIF_SPEED_DEFAULT = 6
+AVIF_TARGET_PNG_DEFAULT = False
+
 # Ghostscript は汎用用途で破綻しにくい `ebook` を backend 標準とする。
 GS_DEFAULT_PRESET = 'ebook'
 

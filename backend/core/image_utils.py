@@ -19,7 +19,13 @@ from PIL import Image, ImageCms, ImageOps
 from backend.contracts import ImageCompressionConfig, JobControl
 from backend.core import job_files
 from backend.core.subprocess_utils import sanitize_subprocess_error
-from backend.settings import APP_WORK_DIR_NAME, IMAGE_WORK_OWNER_TOKEN, IMAGE_WORK_SUBDIR
+from backend.settings import (
+    APP_WORK_DIR_NAME,
+    AVIF_QUALITY_DEFAULT,
+    AVIF_SPEED_DEFAULT,
+    IMAGE_WORK_OWNER_TOKEN,
+    IMAGE_WORK_SUBDIR,
+)
 from shared.locale_catalog import translate
 from shared.runtime_paths import resolve_pngquant_executable
 
@@ -155,7 +161,7 @@ def converted_image_extension(ext: str, config: ImageCompressionConfig) -> str |
     ext = ext.lower().lstrip('.')
     if config.avif_to_jpeg_compat:
         return '.jpg' if ext == 'avif' else None
-    if config.output_format == 'avif' and (
+    if config.image_output_format == 'avif' and (
         ext in {'jpg', 'jpeg'} or (ext == 'png' and config.avif_include_png)
     ):
         return '.avif'
@@ -299,6 +305,53 @@ def save_converted_image(
             notes=(*result.notes, 'temp_delete_failed'),
         )
     return result
+
+
+def compress_image_to_avif(
+    input_path: str | Path,
+    output_path: str | Path,
+    original_output_path: str | Path,
+    *,
+    quality: int = AVIF_QUALITY_DEFAULT,
+    speed: int = AVIF_SPEED_DEFAULT,
+    resize_cfg: Mapping[str, Any] | None = None,
+    job_control: JobControl,
+    temp_dir: Path,
+    log_language: str = 'ja',
+) -> ImageCompressResult:
+    """Encode an image as AVIF, keeping the source when the output does not reduce size."""
+    src = Path(input_path)
+    safe_quality = _clamp_quality(quality)
+    safe_speed = max(0, min(10, int(speed)))
+
+    def encode(staged: Path) -> ImageEncodeOutcome:
+        with Image.open(src) as opened:
+            opened.load()
+            image, metadata = _prepare_image_for_conversion(opened, resize_cfg)
+            has_alpha = 'A' in image.getbands() or 'transparency' in image.info
+            if image.mode not in {'RGB', 'RGBA'}:
+                image = image.convert('RGBA' if has_alpha else 'RGB')
+            image.save(
+                staged,
+                format='AVIF',
+                quality=safe_quality,
+                speed=safe_speed,
+                **metadata,
+            )
+        return ImageEncodeOutcome(
+            translate(log_language, 'image_avif_success', name=src.name, quality=safe_quality),
+        )
+
+    return save_converted_image(
+        src,
+        output_path,
+        original_output_path,
+        encode=encode,
+        keep_if_not_smaller=True,
+        job_control=job_control,
+        temp_dir=temp_dir,
+        log_language=log_language,
+    )
 
 
 def compress_image_pillow(input_path, output_path, quality, resize_cfg=None, log_language: str = 'ja'):

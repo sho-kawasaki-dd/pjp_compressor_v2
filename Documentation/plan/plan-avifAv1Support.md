@@ -107,21 +107,21 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ2: AVIF 出力（JPEG / PNG → AVIF）
 
-- [ ] 2-1. [backend/settings.py](../../backend/settings.py) に次の既定値を追加する。
+- [x] 2-1. [backend/settings.py](../../backend/settings.py) に次の既定値を追加する。
   - `IMAGE_OUTPUT_FORMAT_DEFAULT = 'original'`（選択肢は `'original'` と `'avif'`）
   - `AVIF_QUALITY_DEFAULT`（候補: 60）、`AVIF_SPEED_DEFAULT`（候補: 6、範囲は 0〜10）
   - `AVIF_TARGET_PNG_DEFAULT = False`
-- [ ] 2-2. [contracts.py](../../backend/contracts.py) の `ImageCompressionConfig`、`CompressionRequest`、`to_legacy_kwargs()` に `image_output_format`、`avif_quality`、`avif_speed`、`avif_include_png` を追加し、範囲と排他条件（`avif_to_jpeg_compat=True` のときは実効値 `image_output_format == 'original'` であること）を検証する。UI の通常圧縮用の選択値は保持し、実効値への正規化は mapper で行う。
-- [ ] 2-3. [image_utils.py](../../backend/core/image_utils.py) に `compress_image_to_avif()` を追加する。
+- [x] 2-2. [contracts.py](../../backend/contracts.py) の `ImageCompressionConfig`、`CompressionRequest`、`to_legacy_kwargs()` に `image_output_format`、`avif_quality`、`avif_speed`、`avif_include_png` を追加し、範囲と排他条件（`avif_to_jpeg_compat=True` のときは実効値 `image_output_format == 'original'` であること）を検証する。UI の通常圧縮用の選択値は保持し、実効値への正規化は mapper で行う。
+- [x] 2-3. [image_utils.py](../../backend/core/image_utils.py) に `compress_image_to_avif()` を追加する。
   - CMYK を RGB に変換する。`exif_transpose` で向きを正立させてからリサイズし、EXIF と（非CMYK時の）ICC を引き継ぐ。
   - Pillow の `save(format='AVIF', quality=..., speed=...)` で保存する。
   - 透過（アルファ）は残す。
   - **出力が元以上の大きさなら元ファイルを残す**（`kept_original_reason='no_gain'`）。
-- [ ] 2-4. [worker_ops.py](../../backend/core/worker_ops.py) で、互換変換モードが OFF かつ `image_output_format == 'avif'` のとき、`jpg` と `jpeg` を AVIF の経路に回す。`png` は `avif_include_png` が True のときだけ回し、False なら今までどおり pngquant / Pillow で処理する。
-- [ ] 2-5. AVIF が使えない環境（`features.check('avif')` が False）を検出する。
+- [x] 2-4. [worker_ops.py](../../backend/core/worker_ops.py) で、互換変換モードが OFF かつ `image_output_format == 'avif'` のとき、`jpg` と `jpeg` を AVIF の経路に回す。`png` は `avif_include_png` が True のときだけ回し、False なら今までどおり pngquant / Pillow で処理する。
+- [x] 2-5. AVIF が使えない環境（`features.check('avif')` が False）を検出する。
   - `CapabilityReport` に `avif_available` を追加する。
   - 使えない環境で AVIF 出力（または AVIF→JPEG 互換変換）が指定されたら、ジョブ開始前の検証でエラーにする。今の圧縮経路に黙って戻すことはしない。
-- [ ] 2-6. テストを追加する: AVIF で出力されること、容量が増えたら元ファイルが残ること、透過・EXIF・ICC が残ること、PNG を対象にするかどうかの切り替え。
+- [x] 2-6. テストを追加する: AVIF で出力されること、容量が増えたら元ファイルが残ること、透過・EXIF・ICC が残ること、PNG を対象にするかどうかの切り替え。
 
 ---
 
@@ -321,3 +321,4 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 | 2026-11-06 | フェーズ0を実装。デコーダー検出失敗時は詳細を通知し、AV1以外の動画処理を継続する方針を追加 |
 | 2026-11-06 | フェーズ1を実装。画像と動画で停止安全な配置処理を共有し、画像の所有確認付き作業領域・元拡張子へのフォールバック・CSV/集計を追加。形式変換器はフェーズ2・3に残し、共通基盤の両方向テストではエンコーダーを模擬 |
 | 2026-11-30 | D-13・D-14を決定: 画像の通常圧縮用選択値を保持して mapper で実効値を正規化し、動画有効設定 OFF 時は動画互換変換も OFF にする方針を記録 |
+| 2026-11-30 | フェーズ2を実装。Pillow AVIF 対応検出、AVIF 出力経路、既定設定・契約・元画像保持およびメタデータ検証を追加 |

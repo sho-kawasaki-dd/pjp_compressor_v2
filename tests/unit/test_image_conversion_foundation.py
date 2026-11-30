@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image, ImageCms, ImageOps, features
+from PIL import Image, ImageCms, ImageOps, PngImagePlugin, features
 
 from backend.contracts import ImageCompressionConfig, JobControl
 from backend.core import image_utils, job_files
@@ -159,6 +159,81 @@ def test_legacy_jpeg_compression_does_not_apply_new_orientation_handling(tmp_pat
     with Image.open(dest) as saved:
         assert saved.size == (40, 20)
         assert 274 not in saved.getexif()
+
+
+def test_compress_image_to_avif_preserves_alpha_exif_icc_and_orientation(
+    image_workspace,
+    tmp_path: Path,
+) -> None:
+    if not features.check('avif'):
+        pytest.skip('Pillow has no AVIF support')
+    output, work = image_workspace
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+    exif = Image.Exif()
+    exif[274] = 6
+    exif[270] = 'metadata retained'
+    source = tmp_path / 'transparent.png'
+    image = Image.new('RGBA', (80, 40), (20, 120, 220, 255))
+    image.putpixel((0, 0), (255, 0, 0, 0))
+    info = PngImagePlugin.PngInfo()
+    info.add_text('padding', 'x' * 100_000)
+    image.save(source, pnginfo=info, exif=exif, icc_profile=profile)
+    dest = output / 'transparent.avif'
+
+    result = image_utils.compress_image_to_avif(
+        source,
+        dest,
+        output / source.name,
+        job_control=JobControl(),
+        temp_dir=work,
+    )
+
+    assert result.ok and not result.kept_original
+    with Image.open(dest) as saved:
+        assert saved.format == 'AVIF'
+        assert saved.size == (40, 80)
+        assert saved.mode == 'RGBA'
+        assert saved.getpixel((39, 0))[3] == 0
+        assert saved.getexif()[270] == 'metadata retained'
+        assert saved.info['icc_profile'] == profile
+
+
+def test_compress_image_to_avif_keeps_source_when_output_is_larger(
+    image_workspace,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output, work = image_workspace
+    source = tmp_path / 'small.jpg'
+    Image.new('RGB', (2, 2), 'red').save(source, 'JPEG')
+    original_bytes = source.read_bytes()
+    attempted: dict[str, object] = {}
+    real_save = Image.Image.save
+
+    def fake_save(self, fp, format=None, **params):
+        if format == 'AVIF':
+            attempted.update(format=format, **params)
+            Path(fp).write_bytes(b'x' * (len(original_bytes) + 1))
+            return None
+        return real_save(self, fp, format=format, **params)
+
+    monkeypatch.setattr(Image.Image, 'save', fake_save)
+    dest = output / 'small.avif'
+
+    result = image_utils.compress_image_to_avif(
+        source,
+        dest,
+        output / source.name,
+        quality=45,
+        speed=2,
+        job_control=JobControl(),
+        temp_dir=work,
+    )
+
+    assert result.ok and result.kept_original and result.kept_original_reason == 'no_gain'
+    assert result.final_outpath == str(output / source.name)
+    assert (output / source.name).read_bytes() == original_bytes
+    assert attempted == {'format': 'AVIF', 'quality': 45, 'speed': 2}
 
 
 @pytest.mark.parametrize(

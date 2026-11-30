@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -55,6 +56,7 @@ def test_detect_capabilities_handles_missing_optional_dependencies(monkeypatch: 
         raise ImportError(name)
 
     monkeypatch.setattr(capabilities.importlib, 'import_module', fake_import)
+    monkeypatch.setattr(capabilities.features, 'check', lambda _feature: False)
     monkeypatch.setattr(runtime_paths.shutil, 'which', lambda name: 'C:/tools/pngquant.exe' if name == 'pngquant' else None)
     monkeypatch.setattr(runtime_paths, '_resolve_bundled_executable', lambda _candidates: None)
 
@@ -70,6 +72,23 @@ def test_detect_capabilities_handles_missing_optional_dependencies(monkeypatch: 
     assert report.ffmpeg_source == 'unavailable'
     assert report.video_available is False
     assert report.av1_decode_available is False
+    assert report.avif_available is False
+
+
+@pytest.mark.parametrize(('available', 'expected'), [(True, True), (False, False)])
+def test_detect_capabilities_reports_pillow_avif_support(
+    monkeypatch: pytest.MonkeyPatch,
+    available: bool,
+    expected: bool,
+) -> None:
+    monkeypatch.setattr(capabilities.features, 'check', lambda feature: available if feature == 'avif' else False)
+    unavailable = SimpleNamespace(path=None, source='unavailable')
+    monkeypatch.setattr(capabilities, '_detect_ghostscript', lambda: unavailable)
+    monkeypatch.setattr(capabilities, '_detect_pngquant', lambda: unavailable)
+    monkeypatch.setattr(capabilities, '_detect_ffmpeg', lambda: capabilities.FfmpegDetection(None, 'unavailable', frozenset(), frozenset(), None, None))
+    monkeypatch.setattr(capabilities, '_detect_ffprobe', lambda: capabilities.FfprobeDetection(None, 'unavailable', None))
+
+    assert capabilities.detect_capabilities().avif_available is expected
 
 
 ENCODERS_OUTPUT = """Encoders:

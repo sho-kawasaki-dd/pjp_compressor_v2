@@ -20,10 +20,12 @@ pytestmark = pytest.mark.unit
 
 def test_image_config_defaults_and_bounds() -> None:
     config = ImageCompressionConfig()
-    assert (config.output_format, config.avif_quality, config.avif_speed) == ('original', 60, 6)
+    assert (config.image_output_format, config.avif_quality, config.avif_speed) == ('original', 60, 6)
     assert not config.avif_include_png and not config.avif_to_jpeg_compat
     assert ImageCompressionConfig(avif_quality=0, avif_speed=10).avif_speed == 10
     assert ImageCompressionConfig(avif_quality=100, avif_speed=0).avif_quality == 100
+    assert ImageCompressionConfig(output_format='avif').image_output_format == 'avif'
+    assert ImageCompressionConfig(avif_to_jpeg_compat=True).image_output_format == 'original'
 
 
 @pytest.mark.parametrize(
@@ -40,6 +42,7 @@ def test_image_config_defaults_and_bounds() -> None:
         {'avif_speed': False},
         {'avif_include_png': 1},
         {'avif_to_jpeg_compat': 'yes'},
+        {'image_output_format': 'avif', 'avif_to_jpeg_compat': True},
     ],
 )
 def test_image_config_rejects_invalid_values(payload: dict) -> None:
@@ -196,6 +199,10 @@ def test_compression_request_to_legacy_kwargs_includes_debug_mode() -> None:
     assert kwargs['pdf_png_quality'] == 58
     assert kwargs['resize_enabled'] == {'enabled': True, 'mode': 'long_edge', 'long_edge': 1280}
     assert kwargs['video_config'] is None
+    assert kwargs['image_output_format'] == 'original'
+    assert kwargs['avif_quality'] == 60
+    assert kwargs['avif_speed'] == 6
+    assert kwargs['avif_include_png'] is False
     request_with_video = replace(request, video_config=VideoCompressionConfig(crf=28))
     assert request_with_video.to_legacy_kwargs(print, lambda c, t: None, lambda *a: None)['video_config'].crf == 28
     assert request.log_language == 'ja'

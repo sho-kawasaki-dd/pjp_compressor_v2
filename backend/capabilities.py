@@ -15,6 +15,8 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+from PIL import features
+
 from .contracts import CapabilityReport
 from shared.runtime_paths import (
     ToolSource,
@@ -188,6 +190,7 @@ def detect_capabilities() -> CapabilityReport:
     return CapabilityReport(
         fitz_available=_has_module('fitz'),
         pikepdf_available=_has_module('pikepdf'),
+        avif_available=features.check('avif'),
         ghostscript_path=ghostscript.path,
         pngquant_path=pngquant.path,
         ghostscript_source=ghostscript.source,

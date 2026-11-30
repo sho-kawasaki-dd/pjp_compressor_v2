@@ -141,6 +141,8 @@
   "image_pillow_success": "Image compression (Pillow): {name} -> OK (quality={quality}{msg_extra})",
   "image_pillow_failure": "Image failed: {name} ({exc})",
   "image_conversion_unavailable": "Image format conversion is not yet available: {name}",
+  "image_avif_success": "Image conversion (AVIF): {name} -> OK (quality={quality})",
+  "avif_unavailable": "AVIF conversion cannot start because Pillow AVIF support is unavailable in this environment.",
   "image_conversion_failed": "Image conversion failed ({name}): {detail}",
   "image_place_failed": "Failed to place the converted image ({name}): {detail}",
   "image_copy_failed": "Failed to place the original image ({name}): {detail}",

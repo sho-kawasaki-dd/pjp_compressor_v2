@@ -10,7 +10,14 @@ controller は widget 操作、backend は request 契約に集中したいの�
 from dataclasses import dataclass
 
 from backend.contracts import CompressionRequest, VideoCompressionConfig
-from backend.settings import VIDEO_ALLOWED_AUDIO_MODES, VIDEO_ALLOWED_PRESETS
+from backend.settings import (
+    AVIF_QUALITY_DEFAULT,
+    AVIF_SPEED_DEFAULT,
+    AVIF_TARGET_PNG_DEFAULT,
+    IMAGE_OUTPUT_FORMAT_DEFAULT,
+    VIDEO_ALLOWED_AUDIO_MODES,
+    VIDEO_ALLOWED_PRESETS,
+)
 from frontend.i18n import get_current_language
 from frontend.settings import PDF_LOSSY_DPI_RANGE
 from frontend.ui_contracts import CompressionRequestAppProtocol
@@ -196,6 +203,10 @@ def build_compression_request(app: CompressionRequestAppProtocol) -> RequestBuil
         copy_non_target_files=app.copy_non_target_files.get(),
         log_language=get_current_language(),
         video_config=build_video_config(app),
+        image_output_format=IMAGE_OUTPUT_FORMAT_DEFAULT,
+        avif_quality=AVIF_QUALITY_DEFAULT,
+        avif_speed=AVIF_SPEED_DEFAULT,
+        avif_include_png=AVIF_TARGET_PNG_DEFAULT,
     )
 
     return RequestBuildResult(

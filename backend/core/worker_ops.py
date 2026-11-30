@@ -15,6 +15,7 @@ from backend.contracts import ImageCompressionConfig, JobControl
 from backend.core.format_utils import human_readable
 from backend.core.image_utils import (
     ImageCompressResult,
+    compress_image_to_avif,
     compress_image_pillow,
     compress_png_pngquant,
     converted_image_extension,
@@ -120,10 +121,25 @@ def _process_image_task(
     temp_dir: Path | None,
     log_language: str,
 ) -> ImageCompressResult:
-    """既存形式は従来の圧縮器を使い、新形式は後続フェーズまで明示的に拒否する。"""
-    if converted_image_extension(ext, image_config) is not None:
+    """既存形式は従来の圧縮器を使い、選択された AVIF 出力だけ新経路へ送る。"""
+    target_extension = converted_image_extension(ext, image_config)
+    if target_extension == '.avif':
         if job_control is None or temp_dir is None or original_outpath.suffix.lower() != inpath.suffix.lower():
             raise ValueError('converted image task requires a job control, work directory and original-extension destination')
+        return compress_image_to_avif(
+            inpath,
+            outpath,
+            original_outpath,
+            quality=image_config.avif_quality,
+            speed=image_config.avif_speed,
+            resize_cfg=resize_cfg,
+            job_control=job_control,
+            temp_dir=temp_dir,
+            log_language=log_language,
+        )
+    if target_extension is not None:
+        if job_control is None or temp_dir is None:
+            raise ValueError('converted image task requires a job control and work directory')
         return ImageCompressResult(False, _t(log_language, 'image_conversion_unavailable', name=inpath.name), None)
     if ext in {'jpg', 'jpeg'}:
         ok, message = compress_image_pillow(str(inpath), str(outpath), jpg_quality, resize_cfg=resize_cfg, log_language=log_language)

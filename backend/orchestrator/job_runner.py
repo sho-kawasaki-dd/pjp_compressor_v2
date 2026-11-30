@@ -30,6 +30,10 @@ from backend.settings import (
     PDF_LOSSY_DPI_DEFAULT,
     PDF_LOSSY_JPEG_QUALITY_DEFAULT,
     PDF_LOSSY_PNG_QUALITY_DEFAULT,
+    IMAGE_OUTPUT_FORMAT_DEFAULT,
+    AVIF_QUALITY_DEFAULT,
+    AVIF_SPEED_DEFAULT,
+    AVIF_TARGET_PNG_DEFAULT,
     VIDEO_EXTENSIONS,
 )
 
@@ -295,6 +299,10 @@ def run_compression_job(
     copy_non_target_files: bool = False,
     log_language: str = 'ja',
     video_config: VideoCompressionConfig | dict[str, Any] | None = None,
+    image_output_format: str = IMAGE_OUTPUT_FORMAT_DEFAULT,
+    avif_quality: int = AVIF_QUALITY_DEFAULT,
+    avif_speed: int = AVIF_SPEED_DEFAULT,
+    avif_include_png: bool = AVIF_TARGET_PNG_DEFAULT,
     event_func: Callable[[ProgressEvent], None] | None = None,
     job_control: JobControl | None = None,
 ) -> None:
@@ -333,6 +341,10 @@ def run_compression_job(
             cleanup,
             control,
             normalized_video_config,
+            image_output_format=image_output_format,
+            avif_quality=avif_quality,
+            avif_speed=avif_speed,
+            avif_include_png=avif_include_png,
             input_dir=input_dir,
             output_dir=output_dir,
             jpg_quality=jpg_quality,
@@ -370,6 +382,10 @@ def _run_locked_job(
     control: JobControl,
     video_cfg: VideoCompressionConfig | None,
     *,
+    image_output_format: str,
+    avif_quality: int,
+    avif_speed: int,
+    avif_include_png: bool,
     input_dir: str,
     output_dir: str,
     jpg_quality: int,
@@ -454,13 +470,23 @@ def _run_locked_job(
     if control.is_cancelled:
         return finish_cancelled(0, 0, 0, 0)
 
-    # 前回の異常終了で残った作業領域は、排他を取得した今だけ安全に掃除できる。
-    cleanup_stale_video_temps(output_base)
-    cleanup_stale_image_temps(output_base)
-
     # 検出結果はジョブ開始時に 1 回だけ取得し、ワーカーへ渡して再解決させない。
     report = detect_capabilities()
-    image_cfg = ImageCompressionConfig()
+    image_cfg = ImageCompressionConfig(
+        image_output_format=image_output_format,
+        avif_quality=avif_quality,
+        avif_speed=avif_speed,
+        avif_include_png=avif_include_png,
+    )
+    if (
+        (image_cfg.image_output_format == 'avif' or image_cfg.avif_to_jpeg_compat)
+        and not report.avif_available
+    ):
+        raise ValueError(t('avif_unavailable'))
+
+    # 前回の異常終了で残った作業領域は、能力検証後、排他を取得した今だけ安全に掃除できる。
+    cleanup_stale_video_temps(output_base)
+    cleanup_stale_image_temps(output_base)
     video_unavailable_reason: str | None = None
     video_enabled = False
     if video_cfg is not None and video_cfg.enabled:
@@ -1116,6 +1142,10 @@ def run_compression_request(
             copy_non_target_files=request.copy_non_target_files,
             log_language=request.log_language,
             video_config=request.video_config,
+            image_output_format=request.image_output_format,
+            avif_quality=request.avif_quality,
+            avif_speed=request.avif_speed,
+            avif_include_png=request.avif_include_png,
             event_func=event_callback,
             job_control=job_control,
         )

@@ -60,8 +60,33 @@ class ImageJobHarness:
 
 @pytest.fixture
 def harness(sample_paths, monkeypatch: pytest.MonkeyPatch) -> ImageJobHarness:
-    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: CapabilityReport(True, True, None, None))
+    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: CapabilityReport(True, True, None, None, avif_available=True))
     return ImageJobHarness(sample_paths)
+
+
+def test_avif_request_fails_before_processing_when_pillow_support_is_missing(
+    harness: ImageJobHarness,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = harness.paths.input_dir / 'photo.jpg'
+    source.write_bytes(b'not processed')
+    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: CapabilityReport(True, True, None, None))
+
+    with pytest.raises(ValueError, match='AVIF'):
+        job_runner.run_compression_job(
+            input_dir=str(harness.paths.input_dir),
+            output_dir=str(harness.paths.output_dir),
+            jpg_quality=70,
+            png_quality=70,
+            use_pngquant=False,
+            log_func=harness.logs.append,
+            progress_func=lambda *_args: None,
+            stats_func=lambda *_args: None,
+            image_output_format='avif',
+        )
+
+    assert not (harness.paths.output_dir / 'photo.avif').exists()
+    assert not harness.paths.csv_path.exists()
 
 
 def image_config(input_ext: str) -> ImageCompressionConfig:
@@ -77,7 +102,7 @@ def install_simulated_encoder(
 ) -> list[ImageCompressionConfig]:
     """後続フェーズの codec だけを模擬し、配置・worker・ジョブ処理は実際に実行する。"""
     seen: list[ImageCompressionConfig] = []
-    monkeypatch.setattr(job_runner, 'ImageCompressionConfig', lambda: config)
+    monkeypatch.setattr(job_runner, 'ImageCompressionConfig', lambda *args, **kwargs: config)
 
     def fake_image_task(
         inpath: Path,
@@ -626,7 +651,7 @@ def test_unexpected_image_worker_exception_still_uses_safe_mirror_fallback(
     source = harness.paths.input_dir / f'photo.{input_ext}'
     source.write_bytes(b'original')
     config = image_config(input_ext)
-    monkeypatch.setattr(job_runner, 'ImageCompressionConfig', lambda: config)
+    monkeypatch.setattr(job_runner, 'ImageCompressionConfig', lambda *args, **kwargs: config)
 
     def fail_worker(*_args: Any, **_kwargs: Any) -> image_utils.ImageCompressResult:
         raise RuntimeError('unexpected image worker error')

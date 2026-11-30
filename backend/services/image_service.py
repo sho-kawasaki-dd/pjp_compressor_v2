@@ -9,6 +9,7 @@ from __future__ import annotations
 from backend.core.image_utils import (
     ImageCompressResult,
     ImageEncodeOutcome,
+    compress_image_to_avif,
     compress_image_pillow,
     compress_png_pngquant,
     save_converted_image,
@@ -17,6 +18,7 @@ from backend.core.image_utils import (
 __all__ = [
     'ImageCompressResult',
     'ImageEncodeOutcome',
+    'compress_image_to_avif',
     'compress_image_pillow',
     'compress_png_pngquant',
     'save_converted_image',

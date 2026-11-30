@@ -141,6 +141,8 @@
   "image_pillow_success": "画像圧縮(Pillow): {name} → OK (quality={quality}{msg_extra})",
   "image_pillow_failure": "画像失敗: {name} ({exc})",
   "image_conversion_unavailable": "画像形式の変換はまだ利用できません: {name}",
+  "image_avif_success": "画像変換(AVIF): {name} → OK (quality={quality})",
+  "avif_unavailable": "この環境では Pillow の AVIF 読み書きが利用できないため、AVIF 変換を開始できません。",
   "image_conversion_failed": "画像変換に失敗しました ({name}): {detail}",
   "image_place_failed": "変換後の画像の配置に失敗しました ({name}): {detail}",
   "image_copy_failed": "元の画像の配置に失敗しました ({name}): {detail}",

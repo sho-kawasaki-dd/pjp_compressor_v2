@@ -19,6 +19,10 @@ from .settings import (
     VIDEO_ALLOWED_PRESETS,
     VIDEO_CRF_DEFAULT,
     VIDEO_CRF_RANGE,
+    IMAGE_OUTPUT_FORMAT_DEFAULT,
+    AVIF_QUALITY_DEFAULT,
+    AVIF_SPEED_DEFAULT,
+    AVIF_TARGET_PNG_DEFAULT,
 )
 
 EventKind = Literal['log', 'progress', 'stats', 'status', 'error', 'video_progress', 'cancelled']
@@ -54,17 +58,26 @@ class ProgressEvent:
 
 @dataclass(frozen=True)
 class ImageCompressionConfig:
-    """画像出力の設定。新形式の処理は各機能の実装後に有効化する。"""
+    """画像出力形式と AVIF 変換設定を保持する。"""
 
-    output_format: Literal['original', 'avif'] = 'original'
-    avif_quality: int = 60
-    avif_speed: int = 6
-    avif_include_png: bool = False
+    image_output_format: Literal['original', 'avif'] = IMAGE_OUTPUT_FORMAT_DEFAULT
+    avif_quality: int = AVIF_QUALITY_DEFAULT
+    avif_speed: int = AVIF_SPEED_DEFAULT
+    avif_include_png: bool = AVIF_TARGET_PNG_DEFAULT
     avif_to_jpeg_compat: bool = False
+    output_format: Literal['original', 'avif'] | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.output_format, str) or self.output_format not in {'original', 'avif'}:
-            raise ValueError(f'unsupported image output format: {self.output_format!r}')
+        # `output_format` was used by the initial foundation; keep it as an input alias.
+        selected_format = self.image_output_format
+        if self.output_format is not None:
+            if selected_format != IMAGE_OUTPUT_FORMAT_DEFAULT and selected_format != self.output_format:
+                raise ValueError('image_output_format and output_format must match')
+            selected_format = self.output_format
+            object.__setattr__(self, 'image_output_format', selected_format)
+        object.__setattr__(self, 'output_format', selected_format)
+        if not isinstance(selected_format, str) or selected_format not in {'original', 'avif'}:
+            raise ValueError(f'unsupported image output format: {selected_format!r}')
         if isinstance(self.avif_quality, bool) or not isinstance(self.avif_quality, int) or not 0 <= self.avif_quality <= 100:
             raise ValueError(f'avif_quality must be an int within 0-100: {self.avif_quality!r}')
         if isinstance(self.avif_speed, bool) or not isinstance(self.avif_speed, int) or not 0 <= self.avif_speed <= 10:
@@ -73,6 +86,8 @@ class ImageCompressionConfig:
             raise ValueError(f'avif_include_png must be bool: {self.avif_include_png!r}')
         if not isinstance(self.avif_to_jpeg_compat, bool):
             raise ValueError(f'avif_to_jpeg_compat must be bool: {self.avif_to_jpeg_compat!r}')
+        if self.avif_to_jpeg_compat and selected_format != IMAGE_OUTPUT_FORMAT_DEFAULT:
+            raise ValueError('image_output_format must be original in AVIF-to-JPEG compatibility mode')
 
 
 @dataclass(frozen=True)
@@ -171,6 +186,7 @@ class CapabilityReport:
     ffprobe_detection_error: str | None = None
     av1_decode_available: bool = False
     ffmpeg_decoder_detection_error: str | None = None
+    avif_available: bool = False
 
     @property
     def ghostscript_available(self) -> bool:
@@ -242,6 +258,18 @@ class CompressionRequest:
     copy_non_target_files: bool
     log_language: str
     video_config: VideoCompressionConfig | None = None
+    image_output_format: Literal['original', 'avif'] = IMAGE_OUTPUT_FORMAT_DEFAULT
+    avif_quality: int = AVIF_QUALITY_DEFAULT
+    avif_speed: int = AVIF_SPEED_DEFAULT
+    avif_include_png: bool = AVIF_TARGET_PNG_DEFAULT
+
+    def __post_init__(self) -> None:
+        ImageCompressionConfig(
+            image_output_format=self.image_output_format,
+            avif_quality=self.avif_quality,
+            avif_speed=self.avif_speed,
+            avif_include_png=self.avif_include_png,
+        )
 
     def to_legacy_kwargs(
         self,
@@ -281,4 +309,8 @@ class CompressionRequest:
             'debug_mode': self.debug_mode,
             'copy_non_target_files': self.copy_non_target_files,
             'video_config': self.video_config,
+            'image_output_format': self.image_output_format,
+            'avif_quality': self.avif_quality,
+            'avif_speed': self.avif_speed,
+            'avif_include_png': self.avif_include_png,
         }
