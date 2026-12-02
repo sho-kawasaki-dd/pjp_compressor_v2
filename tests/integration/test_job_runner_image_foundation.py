@@ -208,8 +208,29 @@ def test_compat_mode_converts_only_avif_and_excludes_non_targets_from_totals(
     assert harness.stats == [(100, 150, -50, -50.0)]
     assert harness.progress[-1] == (4, 4)
     assert any('圧縮対象 1 件' in message for message in harness.logs)
+    assert any('増加: 50.0B, +50.0%' in message for message in harness.logs)
+    assert any('増加=50.0B (+50.0%)' in message for message in harness.logs)
+    assert not any('削減=-' in message or '+-' in message for message in harness.logs)
     if not mirror:
         assert any(tlog('ja', 'log_non_target_skip') in message for message in harness.logs)
+
+
+def test_compat_growth_is_reported_in_english(
+    harness: ImageJobHarness,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (harness.paths.input_dir / 'photo.avif').write_bytes(b'a' * 100)
+
+    def encode(path: Path, _control: JobControl) -> image_utils.ImageEncodeOutcome:
+        path.write_bytes(b'j' * 150)
+        return image_utils.ImageEncodeOutcome('encoded')
+
+    install_simulated_encoder(monkeypatch, ImageCompressionConfig(avif_to_jpeg_compat=True), encode)
+    harness.run(avif_to_jpeg_compat=True, log_language='en')
+
+    assert any('increased: 50.0B, +50.0%' in message for message in harness.logs)
+    assert any('increased=50.0B (+50.0%)' in message for message in harness.logs)
+    assert not any('saved=-' in message or '+-' in message for message in harness.logs)
 
 
 @pytest.mark.parametrize('mirror', [False, True])

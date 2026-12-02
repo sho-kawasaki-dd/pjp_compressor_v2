@@ -258,6 +258,7 @@
   "archive_zip_extract_overall_error": "ZIP展開処理全体でエラー: {exc}",
   "log_complete": "完了！",
   "log_stats_summary": "統計（圧縮対象 {processed_files} 件）: 元合計={orig_total}, 出力合計={out_total}, 削減={saved} ({saved_pct:.1f}%)",
+  "log_stats_summary_grown": "統計（圧縮対象 {processed_files} 件）: 元合計={orig_total}, 出力合計={out_total}, 増加={saved} (+{saved_pct:.1f}%)",
   "gs_preset.screen": "画面用 (72dpi)",
   "gs_preset.ebook": "電子書籍用 (150dpi)",
   "gs_preset.printer": "印刷用 (300dpi)",

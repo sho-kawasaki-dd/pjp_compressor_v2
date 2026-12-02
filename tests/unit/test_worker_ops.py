@@ -12,6 +12,17 @@ from backend.core.video_utils import VideoCompressResult
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.parametrize(
+    ('language', 'expected'),
+    [('ja', '増加: 50.0B, +50.0%'), ('en', 'increased: 50.0B, +50.0%')],
+)
+def test_size_summary_reports_positive_growth_percentage(language: str, expected: str) -> None:
+    summary = worker_ops.build_size_summary(100, 150, language)
+
+    assert expected in summary
+    assert '+-' not in summary
+
+
 def build_task(inpath: Path, outpath: Path, ext: str, *extra: Any) -> tuple[Any, ...]:
     base = (
         str(inpath), str(outpath), ext,

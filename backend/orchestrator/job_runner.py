@@ -1099,12 +1099,12 @@ def _run_locked_job(
     def notify_complete() -> None:
         log_func(t('log_complete'))
         log_func(t(
-            'log_stats_summary',
+            'log_stats_summary_grown' if saved < 0 else 'log_stats_summary',
             processed_files=processed_files,
             orig_total=human_readable(orig_total),
             out_total=human_readable(out_total),
-            saved=human_readable(saved),
-            saved_pct=saved_pct,
+            saved=human_readable(abs(saved)),
+            saved_pct=abs(saved_pct),
         ))
         stats_func(orig_total, out_total, saved, saved_pct)
 

@@ -61,7 +61,7 @@ def build_size_summary(orig_size: int, out_size: int, log_language: str = 'ja') 
     if saved_size > 0:
         delta = _t(log_language, 'worker_size_delta_saved', saved=saved, saved_pct=saved_pct)
     elif saved_size < 0:
-        delta = _t(log_language, 'worker_size_delta_grown', saved=saved, saved_pct=saved_pct)
+        delta = _t(log_language, 'worker_size_delta_grown', saved=saved, saved_pct=abs(saved_pct))
     else:
         delta = _t(log_language, 'worker_size_delta_unchanged')
 
