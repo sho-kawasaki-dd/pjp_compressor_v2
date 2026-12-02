@@ -15,20 +15,18 @@ import collections
 import dataclasses
 import json
 import math
-import os
 import re
-import shutil
 import subprocess
 import time
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Literal
 
 from backend.contracts import CapabilityReport, JobControl, VideoCompressionConfig
+from backend.core import job_files
+from backend.core.job_files import JobCancelled as _Cancelled
 from backend.core.subprocess_utils import sanitize_subprocess_error
 from backend.settings import (
-    APP_WORK_DIR_NAME,
     VIDEO_CHAPTER_TRACK_TAGS,
     VIDEO_COPY_CHUNK_BYTES,
     VIDEO_DROPPABLE_DATA_CODECS,
@@ -36,8 +34,6 @@ from backend.settings import (
     VIDEO_MP4_AUDIO_COPY_CODECS,
     VIDEO_PRESERVED_METADATA_KEYS,
     VIDEO_PROBE_TIMEOUT_SECONDS,
-    VIDEO_TEMP_PREFIX,
-    VIDEO_WORK_OWNER_MARKER,
     VIDEO_WORK_OWNER_TOKEN,
     VIDEO_WORK_SUBDIR,
     aac_bitrate_for_channels,
@@ -57,6 +53,7 @@ _AAC_ENCODER = 'aac'
 _HDR_TRANSFERS = frozenset({'smpte2084', 'arib-std-b67'})
 _HDR_SIDE_DATA_MARKERS = ('dovi', 'dolby vision', 'mastering display', 'content light level', 'hdr dynamic', 'hdr10+')
 _HDR_CODEC_TAGS = frozenset({'dvh1', 'dvhe', 'dav1', 'dvav', 'dva1'})
+_COMPAT_BT709_VALUES = frozenset({'bt709', 'unknown', 'unspecified'})
 
 # ISO 639-1 / 639-2/B を ISO 639-2/T へ寄せる最小限の対応表（出力検証の正規化用）。
 _LANGUAGE_ALIASES = {
@@ -87,14 +84,11 @@ class VideoCompressResult:
     kept_original_reason: KeptReason | None = None
     cancelled: bool = False
     notes: tuple[str, ...] = ()  # 保持不可理由・AAC変換トラック・削除したデータストリーム等
+    is_non_target: bool = False
 
 
 class _VideoError(Exception):
     """通常失敗。メッセージは翻訳済みで、そのまま `VideoCompressResult.message` になる。"""
-
-
-class _Cancelled(Exception):
-    """停止要求を受けた。"""
 
 
 # ---------------------------------------------------------------------------
@@ -112,6 +106,9 @@ class VideoStreamInfo:
     pix_fmt: str | None
     bit_depth: int | None
     hdr: bool
+    color_primaries: str | None = None
+    color_transfer: str | None = None
+    color_space: str | None = None
 
     @property
     def display_size(self) -> tuple[int, int]:
@@ -175,6 +172,7 @@ class MediaInfo:
     chapters: tuple[ChapterInfo, ...]
     format_tags: dict[str, str]
     contains_hevc: bool = False
+    contains_av1: bool = False
 
 
 @dataclass(frozen=True)
@@ -300,6 +298,20 @@ def _parse_video(stream: dict[str, Any], index: int) -> VideoStreamInfo:
         pix_fmt=pix_fmt if isinstance(pix_fmt, str) else None,
         bit_depth=_detect_bit_depth(stream),
         hdr=_detect_hdr(stream),
+        color_primaries=_normalized_color(stream.get('color_primaries')),
+        color_transfer=_normalized_color(stream.get('color_transfer')),
+        color_space=_normalized_color(stream.get('color_space')),
+    )
+
+
+def _normalized_color(value: Any) -> str | None:
+    return value.strip().casefold() if isinstance(value, str) and value.strip() else None
+
+
+def _has_bt709_compatible_color(video: VideoStreamInfo) -> bool:
+    return all(
+        value is None or value in _COMPAT_BT709_VALUES
+        for value in (video.color_primaries, video.color_transfer, video.color_space)
     )
 
 
@@ -321,6 +333,7 @@ def parse_probe_json(payload: Any) -> MediaInfo:
     data: list[DataStreamInfo] = []
     attachments = 0
     contains_hevc = False
+    contains_av1 = False
 
     for position, stream in enumerate(streams):
         index = _to_int(stream.get('index'))
@@ -335,6 +348,7 @@ def parse_probe_json(payload: Any) -> MediaInfo:
             if normalized_codec in {'', 'none', 'unknown'}:
                 raise ValueError(f'video stream {index} has no codec name')
             contains_hevc = contains_hevc or normalized_codec == 'hevc'
+            contains_av1 = contains_av1 or normalized_codec == 'av1'
             disposition = stream.get('disposition')
             if isinstance(disposition, dict) and disposition.get('attached_pic'):
                 continue  # カバーアートは保持対象外
@@ -402,6 +416,7 @@ def parse_probe_json(payload: Any) -> MediaInfo:
         chapters=tuple(chapters),
         format_tags=_tags_of(fmt),
         contains_hevc=contains_hevc,
+        contains_av1=contains_av1,
     )
 
 
@@ -504,10 +519,13 @@ def plan_encode(
     notes: list[str] = []
     video = info.video
 
-    if video.bit_depth is not None and video.bit_depth > VIDEO_MAX_BIT_DEPTH:
+    compat_10bit = config.av1_to_h264_compat and video.bit_depth == 10
+    if video.bit_depth is not None and video.bit_depth > VIDEO_MAX_BIT_DEPTH and not compat_10bit:
         reasons.append('high_bit_depth')
     if video.hdr:
         reasons.append('hdr')
+    if config.av1_to_h264_compat and not _has_bt709_compatible_color(video):
+        reasons.append('non_bt709_color')
 
     dropped: list[str] = []
     unsupported: list[str] = []
@@ -575,16 +593,32 @@ def plan_encode(
 # ---------------------------------------------------------------------------
 
 
-def build_video_filter(max_long_edge: int) -> str:
+def build_video_filter(max_long_edge: int, *, dither_10bit: bool = False) -> str:
     """yuv420p は偶数解像度が必須のため、常に末尾で偶数丸めを行う。"""
     even = 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
     if max_long_edge > 0:
         e = max_long_edge
-        return (
+        resize = (
             f"scale=w='if(gte(iw,ih),min({e},iw),-2)':"
             f"h='if(gte(iw,ih),-2,min({e},ih))',{even}"
         )
-    return even
+    else:
+        resize = even
+    if dither_10bit:
+        even_dither = 'scale=w=trunc(iw/2)*2:h=trunc(ih/2)*2:sws_dither=ed'
+        if max_long_edge > 0:
+            resize_dither = (
+                f"scale=w='if(gte(iw,ih),min({max_long_edge},iw),-2)':"
+                f"h='if(gte(iw,ih),-2,min({max_long_edge},ih))':sws_dither=ed"
+            )
+            filters = [resize_dither, even_dither]
+        else:
+            filters = [even_dither]
+        return (
+            f'{",".join(filters)},format=yuv420p,'
+            'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709'
+        )
+    return resize
 
 
 def _normalize_language(value: str | None) -> str:
@@ -621,8 +655,15 @@ def build_ffmpeg_command(
     audio_map_args = ['-an'] if config.audio_mode == 'none' else ['-map', '0:a?']
     cmd += audio_map_args
     cmd += ['-map', '0:s?']
-    cmd += ['-vf', build_video_filter(config.max_long_edge)]
+    dither_10bit = (
+        config.av1_to_h264_compat
+        and info.video is not None
+        and info.video.bit_depth == 10
+    )
+    cmd += ['-vf', build_video_filter(config.max_long_edge, dither_10bit=dither_10bit)]
     cmd += ['-c:v', config.codec, '-crf', str(config.crf), '-preset', config.preset, '-pix_fmt', 'yuv420p']
+    if dither_10bit:
+        cmd += ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709']
 
     for position, item in enumerate(plan.audio):
         if item.action == 'copy':
@@ -765,20 +806,39 @@ def _verify_tracks(kind: str, src_tracks: tuple, out_tracks: tuple, mismatches: 
             mismatches.append(f'{kind}_default:{position}')
 
 
-def verify_output(src: MediaInfo, out: MediaInfo, plan: EncodePlan) -> tuple[list[str], list[str]]:
+def verify_output(
+    src: MediaInfo,
+    out: MediaInfo,
+    plan: EncodePlan,
+    expected_video_codec: Literal['h264', 'av1'] = 'h264',
+    *,
+    expect_bt709_yuv420p: bool = False,
+) -> tuple[list[str], list[str]]:
     """項目別の比較ルールで出力を検証する。`(違反項目, 追加 notes)` を返す。"""
     mismatches: list[str] = []
     notes: list[str] = []
 
     if out.video is None or out.video_count != 1:
         mismatches.append('video')
-    elif src.video is not None:
-        if out.video.rotation != 0:
-            mismatches.append('rotation')
-        src_o = _orientation(*src.video.display_size)
-        out_o = _orientation(*out.video.display_size)
-        if src_o * out_o < 0:  # 縦横が入れ替わった場合のみ違反（偶数丸めによる正方形化は許容）
-            mismatches.append('orientation')
+    else:
+        if (out.video.codec or '').casefold() != expected_video_codec:
+            mismatches.append('video_codec')
+        if expect_bt709_yuv420p:
+            if out.video.pix_fmt != 'yuv420p':
+                mismatches.append('pixel_format')
+            if out.video.color_primaries != 'bt709':
+                mismatches.append('color_primaries')
+            if out.video.color_transfer != 'bt709':
+                mismatches.append('color_transfer')
+            if out.video.color_space != 'bt709':
+                mismatches.append('color_space')
+        if src.video is not None:
+            if out.video.rotation != 0:
+                mismatches.append('rotation')
+            src_o = _orientation(*src.video.display_size)
+            out_o = _orientation(*out.video.display_size)
+            if src_o * out_o < 0:  # 縦横が入れ替わった場合のみ違反（偶数丸めによる正方形化は許容）
+                mismatches.append('orientation')
 
     if src.duration is not None:
         tolerance = max(DURATION_TOLERANCE_SECONDS, src.duration * DURATION_TOLERANCE_RATIO)
@@ -829,40 +889,21 @@ def verify_output(src: MediaInfo, out: MediaInfo, plan: EncodePlan) -> tuple[lis
 
 
 def _temp_path(temp_dir: Path, suffix: str) -> Path:
-    return temp_dir / f'{VIDEO_TEMP_PREFIX}{uuid.uuid4().hex}{suffix}'
+    return job_files.temp_path(temp_dir, suffix)
 
 
 def _publish(temp_path: Path, dest: Path, job_control: JobControl) -> None:
     """停止要求が受理されていないことを確認した上で配置する。確認と `replace` は同じロック内。"""
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with job_control.launch_lock:
-        if job_control.is_cancelled:
-            raise _Cancelled()
-        temp_path.replace(dest)
+    job_files.publish(temp_path, dest, job_control)
 
 
 def _copy_with_cancel(src: Path, dest: Path, job_control: JobControl) -> None:
     """ブロック単位で停止要求を確認しながらコピーし、更新時刻等を引き継ぐ。"""
-    with open(src, 'rb') as fin, open(dest, 'wb') as fout:
-        while True:
-            if job_control.is_cancelled:
-                raise _Cancelled()
-            chunk = fin.read(VIDEO_COPY_CHUNK_BYTES)
-            if not chunk:
-                break
-            fout.write(chunk)
-    shutil.copystat(src, dest)
+    job_files.copy_with_cancel(src, dest, job_control, chunk_size=VIDEO_COPY_CHUNK_BYTES)
 
 
 def _remove_temps(paths: list[Path], log_language: str) -> list[str]:
-    failures: list[str] = []
-    for path in paths:
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as exc:
-            detail = sanitize_subprocess_error(str(exc), path)
-            failures.append(_t(log_language, 'video_temp_delete_failed', detail=f'{path.name}: {detail}'))
-    return failures
+    return job_files.remove_temps(paths, log_language, message_key='video_temp_delete_failed')
 
 
 def _reason_label(token: str, log_language: str) -> str:
@@ -891,6 +932,7 @@ def _keep_original(
         temps.append(staged)
         _copy_with_cancel(inpath, staged, job_control)
         _publish(staged, original_outpath, job_control)
+        temps.remove(staged)
     except OSError as exc:
         detail = sanitize_subprocess_error(str(exc), inpath, original_outpath)
         return VideoCompressResult(
@@ -925,14 +967,15 @@ def tool_unavailable_reason(capabilities: CapabilityReport, config: VideoCompres
         return _t(log_language, 'video_ffmpeg_missing')
     if capabilities.ffmpeg_detection_error:
         return _t(log_language, 'video_ffmpeg_detect_failed', detail=capabilities.ffmpeg_detection_error)
-    if not capabilities.ffmpeg_available:
-        return _t(log_language, 'video_ffmpeg_no_h264')
+    required_codec = 'libx264' if config.av1_to_h264_compat else config.codec
+    if required_codec not in capabilities.ffmpeg_encoders:
+        if required_codec == 'libx264':
+            return _t(log_language, 'video_ffmpeg_no_h264')
+        return _t(log_language, 'video_codec_unavailable', codec=required_codec)
     if not capabilities.ffprobe_path:
         return _t(log_language, 'video_ffprobe_missing')
     if capabilities.ffprobe_detection_error:
         return _t(log_language, 'video_ffprobe_detect_failed', detail=capabilities.ffprobe_detection_error)
-    if config.codec not in capabilities.ffmpeg_encoders:
-        return _t(log_language, 'video_codec_unavailable', codec=config.codec)
     return None
 
 
@@ -969,8 +1012,25 @@ def _compress(
     info = probe_media(ffprobe_path, inpath, job_control, log_language)
     check_cancel()
 
+    if config.av1_to_h264_compat and (
+        info.video is None or (info.video.codec or '').casefold().strip() != 'av1'
+    ):
+        return VideoCompressResult(
+            ok=False,
+            message=_t(log_language, 'worker_unsupported', name=name),
+            final_outpath=None,
+            is_non_target=True,
+        )
+
     if info.contains_hevc:
         return keep('retention', ['hevc_input_prohibited'])
+
+    if info.contains_av1 and not capabilities.av1_decode_available:
+        notes = ['av1_decoder_unavailable']
+        detection_error = capabilities.ffmpeg_decoder_detection_error or capabilities.ffmpeg_detection_error
+        if detection_error:
+            notes.append(f'av1_decoder_detection_failed={detection_error}')
+        return keep('retention', notes)
 
     unavailable = tool_unavailable_reason(capabilities, config, log_language)
     if unavailable:
@@ -980,6 +1040,17 @@ def _compress(
     plan, reasons = plan_encode(info, config, capabilities)
     if plan is None:
         return keep('retention', reasons)
+
+    compat_notes: list[str] = []
+    dither_10bit = (
+        config.av1_to_h264_compat
+        and info.video is not None
+        and info.video.bit_depth == 10
+    )
+    if config.av1_to_h264_compat:
+        compat_notes.append('compat_conversion')
+        if dither_10bit:
+            compat_notes.append('bit_depth_reduced=10->8')
 
     temp_dir.mkdir(parents=True, exist_ok=True)
     temp_out = _temp_path(temp_dir, '.mp4')
@@ -998,23 +1069,31 @@ def _compress(
     check_cancel()
 
     out_info = probe_media(ffprobe_path, temp_out, job_control, log_language)
-    mismatches, verify_notes = verify_output(info, out_info, plan)
+    expected_video_codec: Literal['h264', 'av1'] = 'av1' if config.codec == 'libsvtav1' else 'h264'
+    mismatches, verify_notes = verify_output(
+        info, out_info, plan, expected_video_codec, expect_bt709_yuv420p=dither_10bit,
+    )
     if mismatches:
         return keep('retention', [f'validation_mismatch={",".join(mismatches)}'])
 
     check_cancel()
-    if temp_out.stat().st_size >= inpath.stat().st_size:
+    if temp_out.stat().st_size >= inpath.stat().st_size and not config.av1_to_h264_compat:
         return keep('no_gain', [])
+
+    notes = [*compat_notes, *plan.notes, *verify_notes]
+    if config.av1_to_h264_compat and temp_out.stat().st_size > inpath.stat().st_size:
+        notes.append('size_increased')
 
     try:
         _publish(temp_out, outpath, job_control)
+        temps.remove(temp_out)
     except OSError as exc:
         detail = sanitize_subprocess_error(str(exc), temp_out, outpath)
         return VideoCompressResult(
             ok=False,
             message=_t(log_language, 'video_place_failed', name=name, detail=detail),
             final_outpath=None,
-            notes=(*plan.notes, *verify_notes),
+            notes=tuple(notes),
         )
     message = _t(log_language, 'video_success', name=name)
     for note in plan.notes:
@@ -1024,7 +1103,7 @@ def _compress(
         ok=True,
         message=message,
         final_outpath=str(outpath),
-        notes=(*plan.notes, *verify_notes),
+        notes=tuple(notes),
     )
 
 
@@ -1116,33 +1195,12 @@ def place_original_copy(inpath: str | Path, dest: str | Path, temp_dir: str | Pa
     停止要求を受理していて配置しなかった場合は False、配置できた場合は True を返す。
     コピー・配置の失敗は OSError のまま送出する。
     """
-    temp_dir = Path(temp_dir)
-    temps: list[Path] = []
-    try:
-        if job_control.is_cancelled:
-            return False
-        temp_dir.mkdir(parents=True, exist_ok=True)
-        staged = _temp_path(temp_dir, '.orig')
-        temps.append(staged)
-        _copy_with_cancel(Path(inpath), staged, job_control)
-        _publish(staged, Path(dest), job_control)
-        return True
-    except _Cancelled:
-        return False
-    finally:
-        _remove_temps(temps, 'ja')
-
-
-def _is_link(path: Path) -> bool:
-    return path.is_symlink() or os.path.isjunction(path)
+    return job_files.place_original_copy(inpath, dest, temp_dir, job_control)
 
 
 def create_video_job_dir(output_dir: str | Path, job_id: str | None = None) -> Path:
     """`<出力>/.pjp_work/video/<job_uuid>/` を所有マーカー付きで作成する。出力排他の取得後に呼ぶ。"""
-    job_dir = Path(output_dir) / APP_WORK_DIR_NAME / VIDEO_WORK_SUBDIR / (job_id or uuid.uuid4().hex)
-    job_dir.mkdir(parents=True, exist_ok=True)
-    (job_dir / VIDEO_WORK_OWNER_MARKER).write_text(VIDEO_WORK_OWNER_TOKEN, encoding='utf-8')
-    return job_dir
+    return job_files.create_owned_job_dir(output_dir, VIDEO_WORK_SUBDIR, VIDEO_WORK_OWNER_TOKEN, job_id)
 
 
 def cleanup_stale_video_temps(output_dir: str | Path) -> int:
@@ -1151,31 +1209,4 @@ def cleanup_stale_video_temps(output_dir: str | Path) -> int:
     対象は `.pjp_work/video/` 直下で所有マーカーを確認できるジョブ用ディレクトリのみ。
     所有不明のディレクトリ・ファイル、リンク、作業領域外を指すものは削除しない。
     """
-    work_dir = Path(output_dir) / APP_WORK_DIR_NAME
-    video_root = work_dir / VIDEO_WORK_SUBDIR
-    if _is_link(work_dir) or _is_link(video_root) or not video_root.is_dir():
-        return 0
-    try:
-        resolved_root = video_root.resolve()
-        entries = list(os.scandir(video_root))
-    except OSError:
-        return 0
-
-    removed = 0
-    for entry in entries:
-        path = Path(entry.path)
-        try:
-            if _is_link(path) or not entry.is_dir(follow_symlinks=False):
-                continue
-            if path.resolve().parent != resolved_root:
-                continue
-            marker = path / VIDEO_WORK_OWNER_MARKER
-            if _is_link(marker) or not marker.is_file():
-                continue
-            if marker.read_text(encoding='utf-8').strip() != VIDEO_WORK_OWNER_TOKEN:
-                continue
-            shutil.rmtree(path)
-            removed += 1
-        except OSError:
-            continue
-    return removed
+    return job_files.cleanup_owned_job_dirs(output_dir, VIDEO_WORK_SUBDIR, VIDEO_WORK_OWNER_TOKEN)

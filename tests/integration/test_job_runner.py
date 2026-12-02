@@ -73,6 +73,7 @@ class DummyMapperApp:
         self.copy_non_target_files = DummyVar(False)
         self.ui_language = DummyVar('ja')
         self.video_enabled = DummyVar(False)
+        self.video_av1_to_h264_compat = DummyVar(False)
         self.video_quality = DummyVar(75)
         self.video_preset = DummyVar('medium')
         self.video_audio_mode = DummyVar('copy')

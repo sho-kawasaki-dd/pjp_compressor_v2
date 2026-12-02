@@ -8,9 +8,21 @@ controller は widget 操作、backend は request 契約に集中したいの�
 """
 
 from dataclasses import dataclass
+from typing import Literal
 
 from backend.contracts import CompressionRequest, VideoCompressionConfig
-from backend.settings import VIDEO_ALLOWED_AUDIO_MODES, VIDEO_ALLOWED_PRESETS
+from backend.settings import (
+    AVIF_QUALITY_DEFAULT,
+    AVIF_SPEED_DEFAULT,
+    AVIF_TARGET_PNG_DEFAULT,
+    IMAGE_OUTPUT_FORMAT_DEFAULT,
+    VIDEO_ALLOWED_AUDIO_MODES,
+    VIDEO_ALLOWED_PRESETS_BY_CODEC,
+    VIDEO_CRF_DEFAULT_BY_CODEC,
+    VIDEO_CRF_RANGE_BY_CODEC,
+    VIDEO_PRESET_DEFAULT_BY_CODEC,
+    VIDEO_QUALITY_DEFAULT,
+)
 from frontend.i18n import get_current_language
 from frontend.settings import PDF_LOSSY_DPI_RANGE
 from frontend.ui_contracts import CompressionRequestAppProtocol
@@ -19,11 +31,25 @@ from frontend.ui_contracts import CompressionRequestAppProtocol
 MAX_RESIZE_DIMENSION = 65535
 
 _CRF_SPAN = 22
+_SVT_AV1_PRESET_BY_UI_PRESET = {
+    'ultrafast': '8',
+    'fast': '7',
+    'medium': '6',
+    'slow': '4',
+}
 
 
-def quality_to_crf(q: int) -> int:
-    """UI の品質値 (0〜100) を CRF へ変換する。品質が高いほど CRF は小さい。"""
-    base = round(40 - (max(0, min(100, int(q))) / 100.0) * _CRF_SPAN)
+def quality_to_crf(q: int, codec: Literal['libx264', 'libsvtav1'] = 'libx264') -> int:
+    """UI の品質値 (0〜100) をコーデック別 CRF へ変換する。"""
+    quality = max(0, min(100, int(q)))
+    if codec == 'libsvtav1':
+        crf_min, crf_max = VIDEO_CRF_RANGE_BY_CODEC[codec]
+        default_crf = VIDEO_CRF_DEFAULT_BY_CODEC[codec]
+        default_quality = VIDEO_QUALITY_DEFAULT
+        if quality <= default_quality:
+            return round(crf_max - (crf_max - default_crf) * quality / default_quality)
+        return round(default_crf - (default_crf - crf_min) * (quality - default_quality) / (100 - default_quality))
+    base = round(40 - (quality / 100.0) * _CRF_SPAN)
     return base
 
 
@@ -124,30 +150,44 @@ def resolve_pdf_lossless_options(
 
 
 def build_video_config(app: CompressionRequestAppProtocol) -> VideoCompressionConfig | None:
-    """動画設定を CRF 確定済みの `VideoCompressionConfig` へ変換する。動画無効時は None。
+    """既定の H.264 出力設定を構築する（既存呼び出しとの互換用）。"""
+    return build_video_config_for_codec(app, 'libx264')
+
+
+def build_video_config_for_codec(
+    app: CompressionRequestAppProtocol,
+    codec: Literal['libx264', 'libsvtav1'],
+) -> VideoCompressionConfig | None:
+    """動画設定をコーデック別に正規化した config へ変換する。動画無効時は None。
 
     Combobox の表示名は view 側で backend 値へ変換済みの変数に保持するが、想定外の値が
     入っても backend の検証エラーにせず、安全な既定値へ寄せる。
     """
-    if not app.video_enabled.get():
+    compat_mode = app.video_av1_to_h264_compat.get()
+    if not app.video_enabled.get() and not compat_mode:
         return None
 
+    if compat_mode:
+        codec = 'libx264'
     preset = app.video_preset.get()
-    if preset not in VIDEO_ALLOWED_PRESETS:
-        preset = 'medium'
+    if codec == 'libsvtav1':
+        preset = _SVT_AV1_PRESET_BY_UI_PRESET.get(preset, VIDEO_PRESET_DEFAULT_BY_CODEC[codec])
+    elif preset not in VIDEO_ALLOWED_PRESETS_BY_CODEC[codec]:
+        preset = VIDEO_PRESET_DEFAULT_BY_CODEC[codec]
     audio_mode = app.video_audio_mode.get()
     if audio_mode not in VIDEO_ALLOWED_AUDIO_MODES:
         audio_mode = 'copy'
 
     return VideoCompressionConfig(
         enabled=True,
-        codec='libx264',
-        crf=quality_to_crf(app.video_quality.get()),
+        codec=codec,
+        crf=quality_to_crf(app.video_quality.get(), codec),
         preset=preset,
         audio_mode=audio_mode,  # type: ignore[arg-type]
         # 固定ビットレートは UI に出さず、チャンネル数に応じた自動値に任せる。
         audio_bitrate=None,
         max_long_edge=to_non_negative_int(app.video_max_long_edge.get(), max_value=MAX_RESIZE_DIMENSION),
+        av1_to_h264_compat=compat_mode,
     )
 
 
@@ -196,6 +236,10 @@ def build_compression_request(app: CompressionRequestAppProtocol) -> RequestBuil
         copy_non_target_files=app.copy_non_target_files.get(),
         log_language=get_current_language(),
         video_config=build_video_config(app),
+        image_output_format=IMAGE_OUTPUT_FORMAT_DEFAULT,
+        avif_quality=AVIF_QUALITY_DEFAULT,
+        avif_speed=AVIF_SPEED_DEFAULT,
+        avif_include_png=AVIF_TARGET_PNG_DEFAULT,
     )
 
     return RequestBuildResult(

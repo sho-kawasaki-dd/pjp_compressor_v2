@@ -26,10 +26,11 @@ from backend.core.video_utils import (
     VideoStreamInfo,
 )
 from backend.settings import VIDEO_WORK_OWNER_MARKER, VIDEO_WORK_OWNER_TOKEN
+from shared.locale_catalog import translate
 
 pytestmark = pytest.mark.unit
 
-ALL_ENCODERS = frozenset({'libx264', 'aac'})
+ALL_ENCODERS = frozenset({'libx264', 'libsvtav1', 'aac'})
 
 
 def make_caps(encoders: frozenset[str] = ALL_ENCODERS, **overrides: Any) -> CapabilityReport:
@@ -122,6 +123,7 @@ def test_parse_probe_json_extracts_streams_and_skips_cover_art() -> None:
     assert info.chapters == (ChapterInfo(start=1.5, title='Intro'),)
     assert info.format_tags == {'creation_time': 'x'}
     assert info.contains_hevc is False
+    assert info.contains_av1 is False
 
 
 def test_parse_probe_json_detects_hevc_in_cover_art_and_secondary_video() -> None:
@@ -132,6 +134,25 @@ def test_parse_probe_json_detects_hevc_in_cover_art_and_secondary_video() -> Non
 
     assert info.contains_hevc is True
     assert info.video_count == 2
+
+
+@pytest.mark.parametrize('position', ['primary', 'secondary', 'cover'])
+def test_parse_probe_json_detects_av1_in_every_video_stream(position: str) -> None:
+    av1_stream = {**VIDEO_STREAM, 'index': 5, 'codec_name': ' AV1 '}
+    if position == 'cover':
+        av1_stream['disposition'] = {'attached_pic': 1}
+    streams = [av1_stream] if position == 'primary' else [VIDEO_STREAM, av1_stream]
+
+    info = video_utils.parse_probe_json(probe_payload(streams))
+
+    assert info.contains_av1 is True
+    assert info.video_count == (2 if position == 'secondary' else 1)
+
+
+def test_parse_probe_json_does_not_treat_non_video_stream_as_av1_video() -> None:
+    info = video_utils.parse_probe_json(probe_payload([VIDEO_STREAM, {**AUDIO_STREAM, 'codec_name': 'av1'}]))
+
+    assert info.contains_av1 is False
 
 
 @pytest.mark.parametrize(
@@ -178,6 +199,20 @@ def test_parse_probe_json_detects_bit_depth(extra: dict[str, Any], expected_dept
     info = video_utils.parse_probe_json(probe_payload([{**VIDEO_STREAM, **extra}]))
 
     assert info.video is not None and info.video.bit_depth == expected_depth
+
+
+def test_parse_probe_json_normalizes_color_characteristics() -> None:
+    info = video_utils.parse_probe_json(probe_payload([{
+        **VIDEO_STREAM,
+        'color_primaries': 'BT709',
+        'color_transfer': 'Unspecified',
+        'color_space': 'bt2020nc',
+    }]))
+
+    assert info.video is not None
+    assert (info.video.color_primaries, info.video.color_transfer, info.video.color_space) == (
+        'bt709', 'unspecified', 'bt2020nc',
+    )
 
 
 @pytest.mark.parametrize(
@@ -275,6 +310,25 @@ def test_plan_encode_reports_high_bit_depth_and_hdr() -> None:
 
     assert plan is None
     assert reasons == ['high_bit_depth', 'hdr']
+
+
+@pytest.mark.parametrize(
+    ('video', 'expected_reasons'),
+    [
+        (make_video(bit_depth=10), []),
+        (make_video(bit_depth=10, color_primaries='unknown', color_transfer='bt709', color_space=None), []),
+        (make_video(bit_depth=10, hdr=True), ['hdr']),
+        (make_video(bit_depth=10, color_space='bt2020nc'), ['non_bt709_color']),
+        (make_video(bit_depth=12), ['high_bit_depth']),
+    ],
+)
+def test_compatibility_mode_only_allows_bt709_sdr_10bit(video: VideoStreamInfo, expected_reasons: list[str]) -> None:
+    config = VideoCompressionConfig(av1_to_h264_compat=True)
+
+    plan, reasons = plan_for(make_info(video=video), config)
+
+    assert reasons == expected_reasons
+    assert (plan is not None) is not bool(expected_reasons)
 
 
 def test_plan_encode_drops_tmcd_and_mebx_with_notes() -> None:
@@ -409,6 +463,40 @@ def test_build_ffmpeg_command_contains_required_arguments_in_order() -> None:
     assert '-tag:v' not in cmd
 
 
+def test_build_ffmpeg_command_dithers_10bit_compatibility_conversion_and_tags_bt709() -> None:
+    config = VideoCompressionConfig(av1_to_h264_compat=True)
+    info = make_info(video=make_video(codec='av1', bit_depth=10, pix_fmt='yuv420p10le'))
+
+    cmd = build(config, info, EncodePlan(audio=()))
+
+    vf = cmd[cmd.index('-vf') + 1]
+    assert 'sws_dither=ed' in vf and 'format=yuv420p' in vf
+    assert cmd[cmd.index('-color_primaries') + 1] == 'bt709'
+    assert cmd[cmd.index('-color_trc') + 1] == 'bt709'
+    assert cmd[cmd.index('-colorspace') + 1] == 'bt709'
+
+
+def test_build_ffmpeg_command_does_not_dither_normal_high_bit_depth_compression() -> None:
+    config = VideoCompressionConfig()
+    info = make_info(video=make_video(bit_depth=10, pix_fmt='yuv420p10le'))
+
+    cmd = build(config, info, EncodePlan(audio=()))
+
+    assert 'sws_dither=ed' not in cmd[cmd.index('-vf') + 1]
+    assert '-color_primaries' not in cmd
+
+
+def test_build_ffmpeg_command_supports_svt_av1_encoder() -> None:
+    config = VideoCompressionConfig(codec='libsvtav1', crf=35, preset='6')
+    cmd = build(config, make_info(), EncodePlan(audio=()))
+
+    assert cmd[cmd.index('-c:v') + 1] == 'libsvtav1'
+    assert cmd[cmd.index('-crf') + 1] == '35'
+    assert cmd[cmd.index('-preset') + 1] == '6'
+    assert cmd[cmd.index('-pix_fmt') + 1] == 'yuv420p'
+    assert cmd[cmd.index('-movflags') + 1] == '+faststart+use_metadata_tags'
+
+
 def test_build_ffmpeg_command_sets_stream_metadata_explicitly() -> None:
     info = make_info(
         audio=(make_audio(language='ja', title='Main', default=False), make_audio(2, language=None, default=True)),
@@ -438,6 +526,24 @@ def test_build_video_filter_always_rounds_to_even_and_optionally_resizes() -> No
     resized = video_utils.build_video_filter(1280)
     assert "min(1280,iw)" in resized and "min(1280,ih)" in resized
     assert resized.endswith(',scale=trunc(iw/2)*2:trunc(ih/2)*2')
+
+
+def test_build_video_filter_applies_dither_before_format_conversion() -> None:
+    vf = video_utils.build_video_filter(0, dither_10bit=True)
+
+    assert vf == (
+        'scale=w=trunc(iw/2)*2:h=trunc(ih/2)*2:sws_dither=ed,format=yuv420p,'
+        'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709'
+    )
+
+
+def test_build_video_filter_applies_dither_to_resize_and_even_rounding_stages() -> None:
+    vf = video_utils.build_video_filter(1280, dither_10bit=True)
+
+    assert vf.count('sws_dither=ed') == 2
+    assert vf.endswith(
+        'format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709'
+    )
 
 
 # --- 進捗 ------------------------------------------------------------------
@@ -527,6 +633,48 @@ def test_verify_output_accepts_equivalent_output_with_normalization() -> None:
     mismatches, _ = verify(src, out)
 
     assert mismatches == []
+
+
+def test_verify_output_checks_expected_video_codec() -> None:
+    src = make_info()
+    av1_out = dataclasses.replace(src, video=make_video(codec='av1'))
+    h264_out = dataclasses.replace(src, video=make_video(codec='h264'))
+    plan = EncodePlan(audio=(AudioPlanItem('aac', 'copy'),))
+
+    assert video_utils.verify_output(src, av1_out, plan, 'av1')[0] == []
+    assert video_utils.verify_output(src, h264_out, plan, 'av1')[0] == ['video_codec']
+    wrong_codec_and_rotation = dataclasses.replace(h264_out, video=make_video(codec='h264', rotation=90))
+    assert video_utils.verify_output(src, wrong_codec_and_rotation, plan, 'av1')[0] == [
+        'video_codec', 'rotation', 'orientation',
+    ]
+
+
+def test_verify_output_checks_bt709_and_yuv420p_for_10bit_compat_conversion() -> None:
+    src = make_info(video=make_video(codec='av1', bit_depth=10))
+    out = make_info(video=make_video(
+        codec='h264', pix_fmt='yuv420p', color_primaries='bt709',
+        color_transfer='bt709', color_space='bt709',
+    ))
+    plan = EncodePlan(audio=(AudioPlanItem('aac', 'copy'),))
+
+    assert video_utils.verify_output(src, out, plan, expect_bt709_yuv420p=True)[0] == []
+    bad = dataclasses.replace(out, video=make_video(codec='h264', pix_fmt='yuv420p10le'))
+    assert video_utils.verify_output(src, bad, plan, expect_bt709_yuv420p=True)[0] == [
+        'pixel_format', 'color_primaries', 'color_transfer', 'color_space',
+    ]
+
+
+def test_tool_unavailable_reason_uses_selected_video_codec() -> None:
+    av1_config = VideoCompressionConfig(codec='libsvtav1', crf=35, preset='6')
+
+    assert video_utils.tool_unavailable_reason(make_caps(frozenset({'libsvtav1', 'aac'})), av1_config, 'en') is None
+    assert video_utils.tool_unavailable_reason(make_caps(frozenset({'libx264', 'aac'})), av1_config, 'en')
+
+    compat_config = VideoCompressionConfig(av1_to_h264_compat=True)
+    decoder_missing = make_caps(frozenset({'libx264', 'aac'}), av1_decode_available=False)
+    assert video_utils.tool_unavailable_reason(decoder_missing, compat_config, 'en') is None
+    decoder_available = make_caps(frozenset({'libx264', 'aac'}), av1_decode_available=True)
+    assert video_utils.tool_unavailable_reason(decoder_available, compat_config, 'en') is None
 
 
 @pytest.mark.parametrize(
@@ -800,6 +948,96 @@ def test_compress_places_mp4_when_smaller(flow: Flow) -> None:
     assert flow.leftovers() == []
 
 
+@pytest.mark.parametrize(
+    ('video', 'video_count', 'contains_hevc', 'contains_av1'),
+    [
+        (make_video(codec='h264'), 1, False, False),
+        (make_video(codec='hevc'), 1, True, False),
+        (make_video(codec='h264'), 2, False, True),
+        (None, 0, False, True),
+    ],
+)
+def test_compat_mode_does_not_encode_non_av1_primary(
+    flow: Flow,
+    video: VideoStreamInfo | None,
+    video_count: int,
+    contains_hevc: bool,
+    contains_av1: bool,
+) -> None:
+    flow.src_info = dataclasses.replace(
+        flow.src_info,
+        video=video,
+        video_count=video_count,
+        contains_hevc=contains_hevc,
+        contains_av1=contains_av1,
+    )
+
+    result = flow.run(
+        VideoCompressionConfig(av1_to_h264_compat=True),
+        caps=make_caps(av1_decode_available=True),
+    )
+
+    assert result.is_non_target and not result.ok and not result.kept_original
+    assert result.final_outpath is None and flow.ffmpeg_calls == 0
+    assert not (flow.out_dir / 'clip.mov').exists()
+
+
+@pytest.mark.parametrize(
+    ('video', 'reason'),
+    [
+        (make_video(codec='av1', bit_depth=10, hdr=True), 'hdr'),
+        (make_video(codec='av1', bit_depth=10, color_space='bt2020nc'), 'non_bt709_color'),
+        (make_video(codec='av1', bit_depth=12), 'high_bit_depth'),
+    ],
+)
+def test_compat_mode_keeps_hdr_wide_gamut_and_12bit_av1(
+    flow: Flow, video: VideoStreamInfo, reason: str,
+) -> None:
+    flow.src_info = dataclasses.replace(flow.src_info, video=video, contains_av1=True)
+
+    result = flow.run(
+        VideoCompressionConfig(av1_to_h264_compat=True),
+        caps=make_caps(av1_decode_available=True),
+    )
+
+    assert result.ok and result.kept_original and result.kept_original_reason == 'retention'
+    assert reason in result.notes
+    assert flow.ffmpeg_calls == 0
+    assert (flow.out_dir / 'clip.mov').read_bytes() == flow.src.read_bytes()
+
+
+def test_compat_mode_encodes_larger_output_and_records_notes(flow: Flow) -> None:
+    flow.src_info = dataclasses.replace(
+        flow.src_info,
+        video=make_video(codec='av1'),
+        contains_av1=True,
+    )
+    flow.out_info = dataclasses.replace(flow.src_info, video=make_video(codec='h264'))
+    flow.out_size = 1200
+
+    result = flow.run(
+        VideoCompressionConfig(av1_to_h264_compat=True),
+        caps=make_caps(av1_decode_available=True),
+    )
+
+    assert result.ok and not result.kept_original
+    assert result.notes == ('compat_conversion', 'size_increased')
+    assert result.final_outpath == str(flow.out_dir / 'clip.mp4')
+    assert (flow.out_dir / 'clip.mp4').stat().st_size == 1200
+
+
+def test_compat_mode_retains_av1_when_primary_video_is_absent(flow: Flow) -> None:
+    flow.src_info = make_info(video=None, video_count=0, contains_av1=True)
+
+    result = flow.run(
+        VideoCompressionConfig(av1_to_h264_compat=True),
+        caps=make_caps(av1_decode_available=True),
+    )
+
+    assert result.is_non_target and flow.ffmpeg_calls == 0
+    assert not (flow.out_dir / 'clip.mov').exists()
+
+
 @pytest.mark.parametrize('language', ['ja', 'en'])
 def test_compress_reports_automatic_aac_conversion(flow: Flow, language: str) -> None:
     flow.src_info = make_info(audio=(make_audio(codec='opus'),))
@@ -909,6 +1147,106 @@ def test_compress_keeps_hevc_input_without_h264_encoder(flow: Flow) -> None:
     assert copied.read_bytes() == flow.src.read_bytes()
 
 
+@pytest.mark.parametrize('language', ['ja', 'en'])
+def test_compress_keeps_av1_without_software_decoder(flow: Flow, language: str) -> None:
+    flow.src_info = dataclasses.replace(flow.src_info, video=make_video(codec='av1'), contains_av1=True)
+
+    result = flow.run(log_language=language)
+
+    copied = flow.out_dir / 'clip.mov'
+    assert result.ok and result.kept_original and result.kept_original_reason == 'retention'
+    assert result.notes == ('av1_decoder_unavailable',)
+    label = translate(language, 'video_reason.av1_decoder_unavailable')
+    assert 'AV1' in label and label in result.message
+    assert 'cannot be preserved in MP4' not in result.message
+    assert 'MP4 で保持できない' not in result.message
+    assert flow.ffmpeg_calls == 0
+    assert copied.read_bytes() == flow.src.read_bytes()
+    assert not (flow.out_dir / 'clip.mp4').exists()
+    assert flow.leftovers() == []
+
+
+@pytest.mark.parametrize('attached_picture', [False, True])
+def test_compress_keeps_av1_in_a_non_primary_video_stream(flow: Flow, attached_picture: bool) -> None:
+    av1_stream = {
+        **VIDEO_STREAM, 'index': 5, 'codec_name': 'av1',
+        'disposition': {'attached_pic': int(attached_picture)},
+    }
+    flow.src_info = video_utils.parse_probe_json(probe_payload([VIDEO_STREAM, av1_stream]))
+    assert flow.src_info.video is not None and flow.src_info.video.codec == 'h264'
+
+    result = flow.run()
+
+    assert result.ok and result.kept_original
+    assert result.notes == ('av1_decoder_unavailable',)
+    assert flow.ffmpeg_calls == 0
+    assert (flow.out_dir / 'clip.mov').read_bytes() == flow.src.read_bytes()
+
+
+def test_compress_keeps_av1_before_checking_h264_encoder(flow: Flow) -> None:
+    flow.src_info = dataclasses.replace(flow.src_info, video=make_video(codec='av1'), contains_av1=True)
+
+    result = flow.run(caps=make_caps(frozenset(), ffmpeg_path=None, ffmpeg_source='unavailable'))
+
+    assert result.ok and result.kept_original
+    assert result.notes == ('av1_decoder_unavailable',)
+    assert flow.ffmpeg_calls == 0
+    assert (flow.out_dir / 'clip.mov').read_bytes() == flow.src.read_bytes()
+
+
+@pytest.mark.parametrize('language', ['ja', 'en'])
+@pytest.mark.parametrize(
+    ('error_field', 'error'),
+    [
+        ('ffmpeg_decoder_detection_error', 'ffmpeg -decoders timed out'),
+        ('ffmpeg_detection_error', 'ffmpeg -encoders timed out'),
+    ],
+)
+def test_compress_reports_decoder_detection_failure_when_keeping_av1(
+    flow: Flow, language: str, error_field: str, error: str,
+) -> None:
+    flow.src_info = dataclasses.replace(flow.src_info, video=make_video(codec='av1'), contains_av1=True)
+
+    result = flow.run(caps=make_caps(**{error_field: error}), log_language=language)
+
+    assert result.ok and result.kept_original and result.kept_original_reason == 'retention'
+    assert result.notes == ('av1_decoder_unavailable', f'av1_decoder_detection_failed={error}')
+    label = translate(language, 'video_reason.av1_decoder_detection_failed')
+    assert 'AV1' in label and label in result.message
+    assert error in result.message
+    assert flow.ffmpeg_calls == 0
+    assert (flow.out_dir / 'clip.mov').read_bytes() == flow.src.read_bytes()
+
+
+def test_compress_allows_av1_when_software_decoder_is_available(flow: Flow) -> None:
+    flow.src_info = dataclasses.replace(flow.src_info, video=make_video(codec='av1'), contains_av1=True)
+
+    result = flow.run(caps=make_caps(av1_decode_available=True))
+
+    assert result.ok and not result.kept_original
+    assert flow.ffmpeg_calls == 1
+    assert (flow.out_dir / 'clip.mp4').is_file()
+
+
+@pytest.mark.parametrize('compat_mode', [False, True])
+def test_compress_prioritizes_hevc_retention_when_target_av1_also_contains_hevc(
+    flow: Flow, compat_mode: bool,
+) -> None:
+    flow.src_info = dataclasses.replace(
+        flow.src_info,
+        video=make_video(codec='av1'),
+        contains_hevc=True,
+        contains_av1=True,
+    )
+
+    result = flow.run(VideoCompressionConfig(av1_to_h264_compat=compat_mode))
+
+    assert result.ok and result.kept_original
+    assert result.notes == ('hevc_input_prohibited',)
+    assert flow.ffmpeg_calls == 0
+    assert (flow.out_dir / 'clip.mov').read_bytes() == flow.src.read_bytes()
+
+
 def test_compress_cancelled_before_start_does_nothing(flow: Flow) -> None:
     flow.control.request_cancel()
 
@@ -939,6 +1277,20 @@ def test_compress_cancel_before_final_placement_keeps_existing_output(flow: Flow
     assert result.cancelled and not result.ok
     assert existing.read_bytes() == b'previous result'
     assert flow.leftovers() == []
+
+
+def test_compat_mode_keeps_av1_when_software_decoder_is_unavailable(flow: Flow) -> None:
+    flow.src_info = dataclasses.replace(flow.src_info, video=make_video(codec='av1'), contains_av1=True)
+
+    result = flow.run(
+        VideoCompressionConfig(av1_to_h264_compat=True),
+        caps=make_caps(av1_decode_available=False),
+    )
+
+    assert result.ok and result.kept_original and result.kept_original_reason == 'retention'
+    assert result.notes == ('av1_decoder_unavailable',)
+    assert flow.ffmpeg_calls == 0
+    assert (flow.out_dir / 'clip.mov').read_bytes() == flow.src.read_bytes()
 
 
 def test_compress_cancel_during_original_copy_keeps_existing_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

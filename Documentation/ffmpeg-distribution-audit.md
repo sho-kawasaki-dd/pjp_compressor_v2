@@ -1,6 +1,42 @@
 # FFmpeg 配布物の調査記録
 
-調査更新日: 2026-11-02
+調査更新日: 2026-12-02
+
+## AV1対応ビルド（2026-11-30 ビルド・検証、2026-12-01 再配布承認）
+
+既存のFFmpeg 9.0.2 / x264構成にSVT-AV1 4.0.0とdav1d 1.5.3を静的リンクするビルドスクリプト（[build_ffmpeg_x264_av1.sh](../scripts/build_ffmpeg_x264_av1.sh)）を用意し、2026-11-30に実際にビルドして検証しました。上流タグとコミット、ソースアーカイブ・バイナリ・ライセンス文のSHA256は[マニフェスト](ffmpeg-x264-av1-candidate-manifest.json)に記録しています。ソースアーカイブは `build/ffmpeg-x264-av1-sources/` に、成果物とビルド・検証記録は `build/ffmpeg-x264-av1-candidate/`（`package/bin/`、`audit/`）にあります。
+
+**再配布承認済みです。** 2026-12-01、マニフェストで特定したWindows x86_64向けFFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3の限定再配布が承認されました。承認者はKawasaki Shoです。承認範囲と根拠はマニフェストに記録し、法的助言や第三者権利の保証ではないことを明記しています。2026-12-02に候補バイナリとライセンス文を `vendor/ffmpeg-windows/` へ反映し、既定の配布マニフェストを切り替えました。
+
+| 実行ファイル | サイズ | SHA256 |
+|---|---:|---|
+| `ffmpeg.exe` | 40,576,000 bytes | `89d76a29182c611ebc6ce2fdc8f0d471bac41b93ded41e1b50058711972501ad` |
+| `ffprobe.exe` | 40,355,840 bytes | `146613ee5dfffe24a3a8eb3404a580de54124b295ca62b48c446c66b35ad3014` |
+
+- 入力ソース: 承認済みx264-onlyビルドと同一の `ffmpeg-source.tar.gz`（`bfbb1d6c…`）と `x264-source.tar.gz`（`7c418cc9…`）に、SVT-AV1 v4.0.0（コミット `6dbe8506…`）とdav1d 1.5.3（コミット `b546257f…`）を追加。ソースへのパッチは適用していません。
+- ツール: MinGW GCC 14.2.0、GNU Make 4.4.1、NASM 3.02、CMake、Meson、Ninja（並列数8）。詳細は `audit/toolchain.txt`。
+- 構成: 承認済みビルドの構成に `--enable-libsvtav1 --enable-libdav1d` を追加（GPL version 3 or later）。autodetect・network・avdevice・ffplay・hardware accelerationは無効のままです。
+- エンコーダー: `libx264`、`libsvtav1`、`aac` を確認。デコーダー: `libdav1d` を確認（内蔵 `av1` も残るが、通常は `libdav1d` が先に選ばれる）。
+- HEVC: encoder・decoder・parser・demuxer・muxer・`libx265` が無効であることを `config_components.h`（`CONFIG_HEVC_DECODER`、`CONFIG_HEVC_PARSER`、`CONFIG_HEVC_DEMUXER`、`CONFIG_HEVC_MUXER`、`CONFIG_LIBX265_ENCODER` がすべて0）とエンコーダー／デコーダー一覧で確認しました。ビルドスクリプトも同じ条件で自動検査します。
+- DLL import: 両実行ファイルとも `bcrypt.dll`、`KERNEL32.dll`、`msvcrt.dll`、`SHELL32.dll` のみ（`audit/dll-imports.txt`）。
+- AV1の動作確認: libsvtav1でAV1のMP4を生成、既定の設定のまま（ハードウェア無し）でデコード、`libdav1d` でデコードして `libx264` のH.264へ変換、のすべてが成功しました。これにより、従来の同梱ビルドで失敗していた「AV1の入力はどのPCでもデコードできない」問題が解消されることを確認しました。
+- アプリの全テストを候補のFFmpeg/ffprobeで実行し、463件成功・Tk初期化理由で1件スキップでした（`audit/verify_ffmpeg_av1_build.py`、結果は `audit/test-result.json`）。テスト入力の生成だけは別のfull buildを使い、アプリの実処理は候補を使っています。HEVCのMP4・MKV・H.264＋HEVCのMKVは、元ファイル維持・エンコード呼び出し0回・コピー後のSHA256一致を確認しました。
+- ライセンス: FFmpeg・x264に加えてSVT-AV1（BSD-3-Clause-Clear、AOM Patent License 1.0）とdav1d（BSD-2-Clause）のライセンス全文および `NOTICE.txt` を `vendor/ffmpeg-windows/licenses/` に配置し、ファイル名とSHA256がマニフェストと一致することを配布検証で確認します。
+- 注意: SVT-AV1 は preset 10 以上で「自動化ツール向けで、目視用途では画質劣化が出ることがある」という警告を出します。UIのプリセットから数値への対応はプラン5-8で 8 / 7 / 6 / 4 に改訂済みです。最終確定は8-5の実測で行います。
+
+候補を再現するビルドスクリプトは、現在のFFmpegとx264ソースディレクトリに加えて、次の固定アーカイブを受け取ります。SHA256はスクリプト内でも照合し、改変・別バージョンのアーカイブを拒否します。
+
+```bash
+export PATH=/c/mingw64/bin:/ucrt64/bin:/usr/bin:'/c/Program Files/CMake/bin':<meson・ninja の場所>
+bash scripts/build_ffmpeg_x264_av1.sh \
+  'build/ffmpeg-x264-0480cb05/sources/ffmpeg' \
+  'build/ffmpeg-x264-0480cb05/sources/x264' \
+  'build/ffmpeg-x264-av1-sources/svt-av1-source.tar.gz' \
+  'build/ffmpeg-x264-av1-sources/dav1d-source.tar.gz' \
+  'build/ffmpeg-x264-av1-candidate'
+```
+
+実行には従来のMinGW/MSYS2ビルドツールに加え、CMake、Meson、Ninjaが必要です。
 
 ## 結論
 
@@ -19,12 +55,14 @@ Ghostscript、pngquant、FFmpeg のバイナリをインストーラーに含め
 - `libimagequant-main.zip` — libimagequant（pngquant の依存ライブラリ）
 - `pngquant-main.zip` — pngquant
 - `x264-source.tar.gz` — 承認対象ビルドで使用したx264ソース
+- `svt-av1-source.tar.gz` — 承認対象ビルドで使用したSVT-AV1 4.0.0ソース
+- `dav1d-source.tar.gz` — 承認対象ビルドで使用したdav1d 1.5.3ソース
 - `ghostpdl-10.08.0.tar.gz` — Ghostscript
 - `ffmpeg-source.tar.gz` — 承認対象ビルドで使用したFFmpeg 9.0.2ソース
 
 リリース作成時には、対象バイナリとソースのバージョン・対応関係、アーカイブの内容、必要なライセンス文およびビルド関連ファイルを確認し、利用者がダウンロードできることを確認します。アーカイブを掲載することだけで、対応ソースの完全性や個別ライセンスのすべての条件を満たすと断定するものではありません。
 
-当初は安全側の方針として同梱を停止していました。2026-11-02の承認後、[`vendor/ffmpeg-windows/bin/`](../vendor/ffmpeg-windows/bin/) のffmpeg/ffprobeをマニフェスト記載の最新x264-onlyビルドに揃え、付属ライセンスとREADMEを更新しました。起動時fallbackと凍結版・vendor ZIPへの同梱を有効化しています。
+当初は安全側の方針として同梱を停止していました。2026-11-02のx264-onlyビルド承認後、2026-12-01にAV1対応ビルドの限定再配布も承認されました。2026-12-02に[`vendor/ffmpeg-windows/bin/`](../vendor/ffmpeg-windows/bin/) のffmpeg/ffprobeを新マニフェスト記載ビルドに揃え、付属ライセンスとREADMEを更新しました。起動時fallbackと凍結版・vendor ZIPへの同梱は、新マニフェストのハッシュ検証を使います。
 
 ## x264限定のWindowsビルド（2026-11-01）
 
@@ -179,10 +217,10 @@ H.264専用の**configure設計の骨子**（実際に使った全引数は上�
 
 ## 承認対象ビルドの配布チェックリスト
 
-1. `ffmpeg-x264-only-manifest.json` が `approved_for_redistribution` であることを確認し、配布するバイナリのSHA256を照合する。`scripts/verify_ffmpeg_distribution.py` はvendorへの配置と梱包時にバイナリを検証する。
-2. `ffmpeg-source.tar.gz` と `x264-source.tar.gz` をインストーラーと同じGitHub Releaseに別アセットとして掲載し、利用者が取得できることを確認する。ソースアーカイブのハッシュはマニフェストと監査資料に記録する。
-3. インストーラーに `FFmpeg-COPYING.GPLv3`、`FFmpeg-LICENSE.md`、`FFmpeg-CREDITS`、`x264-COPYING`、`NOTICE.txt` が含まれることを確認する。
-4. この承認は FFmpeg 9.0.2 と指定x264ソースを使った静的x264-only Windows x86_64ビルドだけに適用する。gyan.dev full build、他のビルド・バージョン・プラットフォームには適用しない。
+1. `ffmpeg-x264-av1-candidate-manifest.json` が `approved_for_redistribution` であることを確認し、配布するバイナリのSHA256を照合する。`scripts/verify_ffmpeg_distribution.py` はvendorへの配置と梱包時にバイナリおよびライセンス文を検証する。
+2. `ffmpeg-source.tar.gz`、`x264-source.tar.gz`、`svt-av1-source.tar.gz`、`dav1d-source.tar.gz` をインストーラーと同じGitHub Releaseに別アセットとして掲載し、利用者が取得できることを確認する。ソースアーカイブのハッシュはマニフェストと監査資料に記録する。
+3. インストーラーに `FFmpeg-COPYING.GPLv3`、`FFmpeg-LICENSE.md`、`FFmpeg-CREDITS`、`x264-COPYING`、`SVT-AV1-LICENSE.md`、`SVT-AV1-PATENTS.md`、`dav1d-COPYING`、`NOTICE.txt` が含まれることを確認する。
+4. この承認はマニフェストで特定した FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 の静的Windows x86_64ビルドだけに適用する。gyan.dev full build、他のビルド・バージョン・プラットフォームには適用しない。
 5. 本書とマニフェストはプロジェクト上の承認記録であり、法的助言、特許許諾、第三者権利の保証ではない。ライセンス上の表示・対応ソースの提供条件は配布時にも満たす。
 
 (2026-11-02) ユーザーの指示により、マニフェストで特定したFFmpeg x264-onlyビルドの限定再配布を承認し、アプリのfallbackおよび梱包を有効化しました。

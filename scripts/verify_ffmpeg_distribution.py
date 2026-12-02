@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Verify that bundled FFmpeg binaries match the approved x264-only build."""
+"""Verify that bundled FFmpeg binaries match an approved manifest."""
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -10,21 +11,20 @@ import sys
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MANIFEST_PATH = PROJECT_ROOT / 'Documentation' / 'ffmpeg-x264-only-manifest.json'
+DEFAULT_MANIFEST_NAME = 'ffmpeg-x264-av1-candidate-manifest.json'
 VENDOR_BIN_DIR = Path('vendor') / 'ffmpeg-windows' / 'bin'
 EXPECTED_BINARIES = {'ffmpeg.exe', 'ffprobe.exe'}
-EXPECTED_LICENSES = {
-    'FFmpeg-COPYING.GPLv3',
-    'FFmpeg-CREDITS',
-    'FFmpeg-LICENSE.md',
-    'NOTICE.txt',
-    'x264-COPYING',
-}
 
 
-def verify_ffmpeg_vendor(root: Path = PROJECT_ROOT) -> tuple[Path, ...]:
+def verify_ffmpeg_vendor(
+    root: Path = PROJECT_ROOT,
+    *,
+    manifest_name: str = DEFAULT_MANIFEST_NAME,
+) -> tuple[Path, ...]:
     """Reject missing, unapproved, or hash-mismatched bundled FFmpeg binaries."""
-    manifest_path = root / MANIFEST_PATH.relative_to(PROJECT_ROOT)
+    if Path(manifest_name).name != manifest_name:
+        raise ValueError(f'Manifest must be a filename under Documentation: {manifest_name}')
+    manifest_path = root / 'Documentation' / manifest_name
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     if manifest.get('status') != 'approved_for_redistribution':
         raise ValueError(f'FFmpeg manifest is not approved: {manifest_path}')
@@ -58,11 +58,18 @@ def verify_ffmpeg_vendor(root: Path = PROJECT_ROOT) -> tuple[Path, ...]:
 
     license_records = manifest.get('license_notices', [])
     records_by_name = {record.get('name'): record for record in license_records}
-    if set(records_by_name) != EXPECTED_LICENSES:
-        raise ValueError(f'Unexpected FFmpeg license notice set in manifest: {sorted(records_by_name)}')
+    expected_licenses = set(records_by_name)
+    if not expected_licenses or len(records_by_name) != len(license_records):
+        raise ValueError(f'Invalid FFmpeg license notice records in manifest: {manifest_path}')
 
     license_dir = root / 'vendor' / 'ffmpeg-windows' / 'licenses'
-    for name in sorted(EXPECTED_LICENSES):
+    actual_licenses = {path.name for path in license_dir.glob('*') if path.is_file()}
+    if actual_licenses != expected_licenses:
+        raise ValueError(
+            f'Expected only {sorted(expected_licenses)} in {license_dir}, '
+            f'found {sorted(actual_licenses)}'
+        )
+    for name in sorted(expected_licenses):
         license_path = license_dir / name
         if not license_path.is_file():
             raise FileNotFoundError(f'Approved FFmpeg license notice is missing: {license_path}')
@@ -78,8 +85,15 @@ def verify_ffmpeg_vendor(root: Path = PROJECT_ROOT) -> tuple[Path, ...]:
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        '--manifest',
+        default=DEFAULT_MANIFEST_NAME,
+        help='Approved manifest filename under Documentation (default: %(default)s)',
+    )
+    args = parser.parse_args()
     try:
-        verified = verify_ffmpeg_vendor()
+        verified = verify_ffmpeg_vendor(manifest_name=args.manifest)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f'FFmpeg distribution verification failed: {exc}', file=sys.stderr)
         raise SystemExit(1) from exc

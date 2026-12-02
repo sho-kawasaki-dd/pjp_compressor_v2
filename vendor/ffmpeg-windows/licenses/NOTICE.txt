@@ -1,2 +1,4 @@
 This software is based in part on the work of the Independent JPEG Group.
-The supplied FFmpeg and x264 sources were built without source patches.
+x264 is distributed under its applicable GPL license; see x264-COPYING.
+SVT-AV1 is provided under the BSD 3-Clause Clear License and the AOM Patent License 1.0; see SVT-AV1-LICENSE.md and SVT-AV1-PATENTS.md.
+dav1d is provided under the BSD 2-Clause License; see dav1d-COPYING.

@@ -8,6 +8,7 @@ from dataclasses import replace
 from backend.contracts import (
     CapabilityReport,
     CompressionRequest,
+    ImageCompressionConfig,
     JobControl,
     ProgressEvent,
     VideoCompressionConfig,
@@ -17,12 +18,48 @@ from backend.contracts import (
 pytestmark = pytest.mark.unit
 
 
+def test_image_config_defaults_and_bounds() -> None:
+    config = ImageCompressionConfig()
+    assert (config.image_output_format, config.avif_quality, config.avif_speed) == ('original', 60, 6)
+    assert not config.avif_include_png and not config.avif_to_jpeg_compat
+    assert ImageCompressionConfig(avif_quality=0, avif_speed=10).avif_speed == 10
+    assert ImageCompressionConfig(avif_quality=100, avif_speed=0).avif_quality == 100
+    assert ImageCompressionConfig(output_format='avif').image_output_format == 'avif'
+    assert ImageCompressionConfig(avif_to_jpeg_compat=True).image_output_format == 'original'
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [
+        {'output_format': 'jpeg'},
+        {'output_format': []},
+        {'avif_quality': -1},
+        {'avif_quality': 101},
+        {'avif_quality': True},
+        {'avif_quality': '60'},
+        {'avif_speed': -1},
+        {'avif_speed': 11},
+        {'avif_speed': False},
+        {'avif_include_png': 1},
+        {'avif_to_jpeg_compat': 'yes'},
+        {'image_output_format': 'avif', 'avif_to_jpeg_compat': True},
+    ],
+)
+def test_image_config_rejects_invalid_values(payload: dict) -> None:
+    with pytest.raises(ValueError):
+        ImageCompressionConfig(**payload)
+
+
 def test_video_config_defaults_and_validation() -> None:
     config = VideoCompressionConfig()
 
     assert (config.codec, config.crf, config.preset, config.audio_mode) == ('libx264', 24, 'medium', 'copy')
+    assert not config.av1_to_h264_compat
     assert config.audio_bitrate is None and config.max_long_edge == 0
     assert VideoCompressionConfig.from_mapping({'codec': 'libx264', 'crf': 30, 'audio_bitrate': '192k'}).crf == 30
+    assert VideoCompressionConfig(av1_to_h264_compat=True).codec == 'libx264'
+    av1_config = VideoCompressionConfig(codec='libsvtav1', crf=35, preset='6')
+    assert (av1_config.codec, av1_config.crf, av1_config.preset) == ('libsvtav1', 35, '6')
 
 
 @pytest.mark.parametrize(
@@ -32,9 +69,14 @@ def test_video_config_defaults_and_validation() -> None:
         {'codec': 'libx265'},
         {'crf': 52},
         {'crf': -1},
+        {'codec': 'libsvtav1', 'crf': 64, 'preset': '6'},
+        {'codec': 'libsvtav1', 'preset': 'medium'},
         {'crf': '24'},
         {'crf': True},
         {'preset': 'turbo'},
+        {'codec': 'libsvtav1', 'av1_to_h264_compat': True, 'preset': '6'},
+        {'enabled': False, 'av1_to_h264_compat': True},
+        {'av1_to_h264_compat': 1},
         {'audio_mode': 'opus'},
         {'audio_bitrate': '128'},
         {'audio_bitrate': 'fast'},
@@ -76,6 +118,11 @@ def test_capability_report_video_properties() -> None:
 
     no_x264 = CapabilityReport(**base, ffmpeg_path='ffmpeg', ffmpeg_encoders=frozenset({'libx265'}), ffprobe_path='ffprobe')
     assert not no_x264.ffmpeg_available
+    av1_only = CapabilityReport(
+        **base, ffmpeg_path='ffmpeg', ffmpeg_encoders=frozenset({'libsvtav1'}), ffprobe_path='ffprobe',
+    )
+    assert av1_only.av1_encode_available and not av1_only.h264_encode_available
+    assert not av1_only.video_available
 
 
 def test_progress_event_video_phase_defaults_to_none() -> None:
@@ -150,6 +197,7 @@ def test_compression_request_to_legacy_kwargs_includes_debug_mode() -> None:
         debug_mode=True,
         copy_non_target_files=False,
         log_language='ja',
+        avif_to_jpeg_compat=True,
     )
 
     log_messages: list[str] = []
@@ -166,6 +214,11 @@ def test_compression_request_to_legacy_kwargs_includes_debug_mode() -> None:
     assert kwargs['pdf_png_quality'] == 58
     assert kwargs['resize_enabled'] == {'enabled': True, 'mode': 'long_edge', 'long_edge': 1280}
     assert kwargs['video_config'] is None
+    assert kwargs['image_output_format'] == 'original'
+    assert kwargs['avif_quality'] == 60
+    assert kwargs['avif_speed'] == 6
+    assert kwargs['avif_include_png'] is False
+    assert kwargs['avif_to_jpeg_compat'] is True
     request_with_video = replace(request, video_config=VideoCompressionConfig(crf=28))
     assert request_with_video.to_legacy_kwargs(print, lambda c, t: None, lambda *a: None)['video_config'].crf == 28
     assert request.log_language == 'ja'

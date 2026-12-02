@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import threading
 from concurrent.futures import Future
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +143,22 @@ def test_job_uses_one_capability_report_for_summary_and_worker(harness: JobHarne
 
     assert detections == [VIDEO_CAPS] and seen_by_worker == [VIDEO_CAPS]
     assert any('ffmpeg:system' in message and 'ffprobe:system' in message for message in harness.logs)
+
+
+def test_decoder_detection_error_is_logged_without_blocking_other_video(
+    harness: JobHarness, sample_paths, monkeypatch,
+) -> None:
+    write_video(sample_paths.input_dir / 'clip.mov')
+    error = 'ffmpeg -decoders timed out'
+    report = replace(VIDEO_CAPS, ffmpeg_decoder_detection_error=error)
+    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: report)
+    calls = install_fake_compress(monkeypatch, compress_ok)
+
+    harness.run(video_config=VideoCompressionConfig())
+
+    assert calls == ['clip.mov']
+    assert any(error in message for message in harness.logs)
+    assert (sample_paths.output_dir / 'clip.mp4').is_file()
 
 
 def test_video_events_distinguish_started_updated_and_finished(harness: JobHarness, sample_paths, monkeypatch) -> None:
@@ -288,6 +305,32 @@ def test_video_is_non_target_when_video_config_is_absent(harness: JobHarness, sa
     assert calls == []
     assert (sample_paths.output_dir / 'clip.mov').exists()
     assert any(tlog('ja', 'log_non_target_copy') in message for message in harness.logs)
+
+
+@pytest.mark.parametrize('copy_non_target_files', [False, True])
+def test_image_compatibility_mode_leaves_video_untouched(
+    harness: JobHarness, sample_paths, monkeypatch, copy_non_target_files: bool,
+) -> None:
+    source = write_video(sample_paths.input_dir / 'clip.mov')
+    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: replace(VIDEO_CAPS, avif_available=True))
+    calls = install_fake_compress(monkeypatch, compress_ok)
+
+    harness.run(
+        avif_to_jpeg_compat=True,
+        copy_non_target_files=copy_non_target_files,
+    )
+
+    assert calls == []
+    output = sample_paths.output_dir / 'clip.mov'
+    assert output.exists() is copy_non_target_files
+    if copy_non_target_files:
+        assert output.read_bytes() == source.read_bytes()
+        (row,) = harness.csv_rows()
+        assert row[tlog('ja', 'csv_header_action')] == tlog('ja', 'csv_action_non_target_copy')
+    else:
+        (row,) = harness.csv_rows()
+        assert row[tlog('ja', 'csv_header_action')] == tlog('ja', 'csv_action_non_target_skip')
+    assert harness.stats == [(0, 0, 0, 0.0)]
 
 
 def test_video_is_skipped_with_reason_when_tools_are_unavailable(sample_paths, monkeypatch) -> None:
@@ -441,8 +484,8 @@ def test_plan_video_outputs_avoids_case_insensitive_collisions_in_any_order() ->
     results: set[tuple[tuple[str, str], ...]] = set()
     for ordering in (names, list(reversed(names)), [names[2], names[0], names[3], names[1]]):
         candidates = [candidate(name) for name in ordering]
-        planned = job_runner._plan_video_outputs(candidates, lambda c: c.inpath.suffix != '')
-        by_input = {candidates[i].inpath.name: planned[i].name for i in planned}
+        planned = job_runner._plan_converted_outputs(candidates, lambda c: '.mp4')
+        by_input = {candidates[i].inpath.name: planned[i].outpath.name for i in planned}
         results.add(tuple(sorted(by_input.items())))
 
     assert len(results) == 1

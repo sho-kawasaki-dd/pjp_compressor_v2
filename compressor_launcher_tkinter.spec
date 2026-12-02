@@ -1,7 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-from pathlib import Path
+import os
 import sys
+from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -10,12 +11,18 @@ tkdnd_datas = collect_data_files('tkinterdnd2')
 tkdnd_hiddenimports = collect_submodules('tkinterdnd2')
 project_root = Path.cwd()
 sys.path.insert(0, str(project_root))
-from scripts.verify_ffmpeg_distribution import verify_ffmpeg_vendor
+from scripts.verify_ffmpeg_distribution import DEFAULT_MANIFEST_NAME, verify_ffmpeg_vendor
 
 vendor_root = project_root / 'vendor'
 ffmpeg_vendor_root = vendor_root / 'ffmpeg-windows'
 if ffmpeg_vendor_root.exists():
-    verify_ffmpeg_vendor(project_root)
+    verify_ffmpeg_vendor(
+        project_root,
+        manifest_name=os.environ.get(
+            'PJP_FFMPEG_MANIFEST',
+            DEFAULT_MANIFEST_NAME,
+        ),
+    )
 vendor_datas = [
     (str(path), str(Path('vendor') / path.relative_to(vendor_root).parent))
     for path in vendor_root.rglob('*')

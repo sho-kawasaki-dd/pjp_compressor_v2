@@ -25,6 +25,12 @@ PDF_LOSSLESS_OPTIONS_DEFAULT = {
     'remove_unreferenced': True,
 }
 
+# 画像形式変換は既定で無効。AVIF の対象 PNG も明示的に選択した場合だけにする。
+IMAGE_OUTPUT_FORMAT_DEFAULT = 'original'
+AVIF_QUALITY_DEFAULT = 60
+AVIF_SPEED_DEFAULT = 6
+AVIF_TARGET_PNG_DEFAULT = False
+
 # Ghostscript は汎用用途で破綻しにくい `ebook` を backend 標準とする。
 GS_DEFAULT_PRESET = 'ebook'
 
@@ -37,27 +43,45 @@ VIDEO_ENABLED_DEFAULT = True
 VIDEO_QUALITY_DEFAULT = 75  # UI 用。backend は CRF のみを正とする。
 VIDEO_CODEC_DEFAULT = 'libx264'
 VIDEO_PRESET_DEFAULT = 'medium'
+VIDEO_PRESET_DEFAULT_BY_CODEC = {
+    'libx264': VIDEO_PRESET_DEFAULT,
+    'libsvtav1': '6',
+}
 VIDEO_AUDIO_MODE_DEFAULT = 'copy'
 VIDEO_AUDIO_BITRATE_DEFAULT = None
 VIDEO_MAX_LONG_EDGE_DEFAULT = 0
 VIDEO_CRF_DEFAULT = 24
+VIDEO_CRF_DEFAULT_BY_CODEC = {
+    'libx264': VIDEO_CRF_DEFAULT,
+    'libsvtav1': 35,
+}
 
-VIDEO_ALLOWED_CODECS = frozenset({'libx264'})
+VIDEO_ALLOWED_CODECS = frozenset({'libx264', 'libsvtav1'})
 VIDEO_ALLOWED_PRESETS = frozenset({
     'ultrafast', 'superfast', 'veryfast', 'faster', 'fast',
     'medium', 'slow', 'slower', 'veryslow',
 })
+VIDEO_ALLOWED_PRESETS_BY_CODEC = {
+    'libx264': VIDEO_ALLOWED_PRESETS,
+    'libsvtav1': frozenset(str(preset) for preset in range(14)),
+}
 VIDEO_ALLOWED_AUDIO_MODES = frozenset({'aac', 'copy', 'none'})
 VIDEO_CRF_RANGE = (0, 51)
+VIDEO_CRF_RANGE_BY_CODEC = {
+    'libx264': VIDEO_CRF_RANGE,
+    'libsvtav1': (0, 63),
+}
 
-# 出力フォルダ直下のアプリ専用作業領域（ロックファイルと動画の一時ファイル）。
+# 出力フォルダ直下のアプリ専用作業領域（ロックファイルと画像・動画の一時ファイル）。
 VIDEO_TEMP_PREFIX = '.pjp_tmp_'
 APP_WORK_DIR_NAME = '.pjp_work'
 JOB_LOCK_FILENAME = 'job.lock'
 VIDEO_WORK_SUBDIR = 'video'
+IMAGE_WORK_SUBDIR = 'image'
 # 所有確認用マーカー。これを持つジョブ作業領域だけを残留掃除の対象にする。
 VIDEO_WORK_OWNER_MARKER = '.pjp_owner'
 VIDEO_WORK_OWNER_TOKEN = 'pjp_compressor_video_job_v1'
+IMAGE_WORK_OWNER_TOKEN = 'pjp_compressor_image_job_v1'
 
 # ffprobe の解析・出力検証のタイムアウト（秒）。エンコード自体には固定タイムアウトを設けない。
 VIDEO_PROBE_TIMEOUT_SECONDS = 30
