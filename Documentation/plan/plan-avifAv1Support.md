@@ -164,7 +164,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 - [x] 4-6. 配布の検証を更新する: [verify_ffmpeg_distribution.py](../../scripts/verify_ffmpeg_distribution.py)、`tests/unit/test_ffmpeg_distribution.py`、[pjp_compressor.iss](../../pjp_compressor.iss)、[vendor_zip.ps1](../../vendor_zip.ps1)。候補ビルドは明示的に選択したマニフェストが承認済みの場合だけ配布検証を通る。
 - [x] 4-7. [ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md) に、今回のビルドの監査記録を追記する。
 - [x] 4-8. GitHub Release に掲載するソースを用意する: `svt-av1-source.tar.gz` と `dav1d-source.tar.gz`（候補ビルド用に生成。再配布承認後に掲載する）。
-- [ ] 4-9. **【承認ゲート】ユーザーから配布の再承認を得る。** 承認を得るまでは vendor に配置せず、配布物にも入れない。
+- [x] 4-9. **【承認ゲート】ユーザーから配布の再承認を得る。** 承認を得るまでは vendor に配置せず、配布物にも入れない。
   - **承認手順**
     1. [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json)を開き、承認対象が同マニフェストで特定した Windows x86_64 向け FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 のビルドに限定されることを確認する。バイナリ、ソース、ライセンス文の SHA256 とサイズもここで確認する。
     2. [監査記録](../ffmpeg-distribution-audit.md)と候補の `audit/` 記録を確認する。ビルド構成、HEVC 無効化、AV1 のエンコード・デコード検証、テスト結果（463件成功・1件スキップ）を確認し、承認対象と記録が一致していることを確かめる。必要に応じて候補ファイルの SHA256 をマニフェストと照合する（例: `Get-FileHash <ファイルパス> -Algorithm SHA256`）。
@@ -172,6 +172,11 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
     4. 配布時に対応するソース4点（FFmpeg・x264・SVT-AV1・dav1d）、ライセンス表示、NOTICE、ビルド情報を利用者が取得できる形で GitHub Release に掲載できること、および候補バイナリのサイズ増加を許容することを確認する。
     5. 再配布を承認する場合は、「候補マニフェストで特定された AV1 対応 FFmpeg ビルドの限定再配布を承認する」と明示して伝える。承認しない場合は承認しない旨を伝え、候補を vendor や配布物に含めない。
     6. 明示的な承認を受けた後、4-10 で承認日・対象範囲・根拠をマニフェストと監査記録に残す。承認は当該マニフェストのビルドに限り、法的助言、特許許諾、第三者権利の保証ではない。
+- **承認結果**
+  - 承認日: 2026-12-01
+  - 承認者: Kawasaki Sho
+  - 対象範囲: Windows x86_64 向け FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 のビルド
+  - 根拠: 監査記録および候補マニフェストの確認に基づく
 - [ ] 4-10. 承認を得たら、vendor のバイナリとライセンス文（SVT-AV1・dav1d・`NOTICE.txt`・`README.txt`）を差し替え、マニフェストの状態を `approved_for_redistribution` に更新し、`DEFAULT_MANIFEST_NAME` と [vendor_zip.ps1](../../vendor_zip.ps1) の既定マニフェストを切り替える。
 
 ---
