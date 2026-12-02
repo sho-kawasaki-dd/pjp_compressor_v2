@@ -264,7 +264,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ### 拡張子・配布
 - [x] 7-11. [frontend/settings.py](../../frontend/settings.py) のお掃除用の拡張子リスト（`INPUT_DIR_CLEANUP_EXTENSIONS` と `OUTPUT_DIR_CLEANUP_EXTENSIONS`）に `.avif` を加える。
-- [ ] 7-12. PyInstaller で作った exe の中で、Pillow の AVIF の読み書きが動くことを確認する。必要なら [compressor_launcher_tkinter.spec](../../compressor_launcher_tkinter.spec) に hidden import やバイナリを追加する。手順は `.github/skills/plan-pyinstallerspecrecheck` に沿う。**未完了:** 既存の FFmpeg 配布物 integrity check が `vendor/ffmpeg-windows/licenses/NOTICE.txt` のマニフェスト SHA256 不一致で停止するため、exe のビルド・実行確認は未実施（検査は回避せず）。
+- [x] 7-12. FFmpeg ライセンス文書の Git 改行変換を [`.gitattributes`](../../.gitattributes) で無効にし、承認済みマニフェストと照合したうえで、[配布用 spec](../../compressor_launcher_tkinter.spec) を変更せず PyInstaller ビルドと GUI 起動を確認した。同じ spec に検証用ランタイムフックだけを追加した exe で、同梱 Pillow による JPEG → AVIF → JPEG の読み書きも確認した。
 - [x] 7-13. インストーラーとバージョン番号を更新する（[pyproject.toml](../../pyproject.toml)、[pjp_compressor.iss](../../pjp_compressor.iss)）。
 
 ### 文書

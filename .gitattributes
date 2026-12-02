@@ -1,0 +1,2 @@
+# The FFmpeg distribution verifier hashes these files byte for byte.
+/vendor/ffmpeg-windows/licenses/* -text
