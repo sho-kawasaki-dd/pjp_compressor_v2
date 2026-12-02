@@ -50,6 +50,11 @@ class TkUiViewMixin:
     jpg_quality: tk.IntVar
     png_quality: tk.IntVar
     use_pngquant: tk.BooleanVar
+    image_output_format: tk.StringVar
+    avif_quality: tk.IntVar
+    avif_speed: tk.StringVar
+    avif_include_png: tk.BooleanVar
+    image_avif_to_jpeg_compat: tk.BooleanVar
     resize_enabled: tk.BooleanVar
     resize_mode: tk.StringVar
     resize_width: tk.StringVar
@@ -72,6 +77,8 @@ class TkUiViewMixin:
     pdf_ll_recompress_streams: tk.BooleanVar
     pdf_ll_remove_unreferenced: tk.BooleanVar
     video_enabled: tk.BooleanVar
+    video_codec: tk.StringVar
+    video_av1_to_h264_compat: tk.BooleanVar
     video_quality: tk.IntVar
     video_preset: tk.StringVar
     video_audio_mode: tk.StringVar
@@ -86,6 +93,7 @@ class TkUiViewMixin:
     _update_resize_controls: Callable[[], None]
     _update_zip_output_controls: Callable[[], None]
     _update_video_controls: Callable[[], None]
+    _update_conversion_controls: Callable[[], None]
     _save_app_settings: Callable[[], bool]
     _choose_csv_path: Callable[[], None]
     start_compress: Callable[[], None]
@@ -111,11 +119,16 @@ class TkUiViewMixin:
     video_quality_scale: tk.Scale
     video_quality_value_label: ttk.Label
     video_codec_label: ttk.Label
+    video_codec_combo: ttk.Combobox
     video_preset_combo: ttk.Combobox
     video_audio_combo: ttk.Combobox
     video_long_edge_combo: ttk.Combobox
     _video_widgets: list[tk.Misc]
     _video_combo_widgets: list[ttk.Combobox]
+    _image_normal_widgets: list[tk.Misc]
+    _avif_widgets: list[tk.Misc]
+    _image_compat_widgets: list[tk.Misc]
+    _compat_mode_widgets: list[tk.Misc]
     native_rb: ttk.Radiobutton
     gs_rb: ttk.Radiobutton
     pdf_engine_status_var: tk.StringVar
@@ -437,9 +450,10 @@ class TkUiViewMixin:
             enable_row,
             text=t('checkbox_video_enable'),
             variable=self.video_enabled,
-            command=self._update_video_controls,
+            command=self._update_conversion_controls,
         )
         self.video_enable_check.pack(side='left')
+        self._compat_mode_widgets = getattr(self, '_compat_mode_widgets', [])
 
         quality_row = ttk.Frame(parent)
         quality_row.pack(fill='x', padx=5, pady=2)
@@ -462,20 +476,52 @@ class TkUiViewMixin:
         codec_row = ttk.Frame(parent)
         codec_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(codec_row, text=t('label_video_codec')).pack(side='left')
-        self.video_codec_label = ttk.Label(codec_row, text=t('video_codec.libx264'))
-        self.video_codec_label.pack(side='left', padx=(8, 0))
+        self.video_codec_label = ttk.Label(codec_row, text='')
+        self.video_codec_label.pack_forget()
+        self._video_codec_labels = {
+            codec: t(f'video_codec.{codec}')
+            for codec, available in (
+                ('libx264', self.capabilities.h264_encode_available),
+                ('libsvtav1', self.capabilities.av1_encode_available),
+            )
+            if available
+        }
+        if (
+            self.video_codec.get() not in self._video_codec_labels
+            and 'libsvtav1' in self._video_codec_labels
+        ):
+            self.video_codec.set('libsvtav1')
+        codec_values = list(self._video_codec_labels.values())
+        self._video_codec_display_var = tk.StringVar(
+            value=self._video_codec_labels.get(self.video_codec.get(), t('video_codec.libx264'))
+        )
+        self.video_codec_combo = ttk.Combobox(
+            codec_row,
+            textvariable=self._video_codec_display_var,
+            values=codec_values,
+            state='readonly',
+            width=24,
+        )
+        self.video_codec_combo.pack(side='left', padx=(8, 0))
+        self.video_codec_combo.bind('<<ComboboxSelected>>', self._on_video_codec_selected)
+        self._video_combo_widgets.append(self.video_codec_combo)
 
         preset_row = ttk.Frame(parent)
         preset_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(preset_row, text=t('label_video_preset')).pack(side='left')
+        self._video_preset_labels = self._preset_labels(self.video_codec.get())
+        self._video_preset_display_var = tk.StringVar(
+            value=self._video_preset_labels.get(self.video_preset.get(), self.video_preset.get())
+        )
         self.video_preset_combo = ttk.Combobox(
             preset_row,
-            textvariable=self.video_preset,
-            values=VIDEO_PRESET_CHOICES,
+            textvariable=self._video_preset_display_var,
+            values=list(self._video_preset_labels.values()),
             state='readonly',
             width=12,
         )
         self.video_preset_combo.pack(side='left', padx=(8, 0))
+        self.video_preset_combo.bind('<<ComboboxSelected>>', self._on_video_preset_selected)
         self._video_combo_widgets.append(self.video_preset_combo)
 
         audio_labels = self._video_audio_labels()
@@ -522,6 +568,19 @@ class TkUiViewMixin:
         )
         self._video_combo_widgets.append(self.video_long_edge_combo)
 
+        compat_row = ttk.Frame(parent)
+        compat_row.pack(fill='x', padx=5, pady=2)
+        self.video_compat_check = ttk.Checkbutton(
+            compat_row,
+            text=t('checkbox_av1_to_h264_compat'),
+            variable=self.video_av1_to_h264_compat,
+            command=self._update_conversion_controls,
+        )
+        self.video_compat_check.pack(side='left')
+        self._compat_mode_widgets.append(self.video_compat_check)
+        self.video_av1_speed_note = ttk.Label(parent, text=t('note_av1_slow'), foreground='gray')
+        self.video_av1_speed_note.pack(fill='x', padx=5, pady=(0, 2))
+
         ttk.Label(parent, text=t('note_video_retention'), foreground='gray', wraplength=760, justify='left').pack(
             fill='x', padx=5, pady=(4, 0)
         )
@@ -531,10 +590,42 @@ class TkUiViewMixin:
 
         self._update_video_quality_label()
 
+    @staticmethod
+    def _preset_labels(codec: str) -> dict[str, str]:
+        if codec == 'libsvtav1':
+            return {
+                'ultrafast': t('video_preset.av1_ultrafast'),
+                'fast': t('video_preset.av1_fast'),
+                'medium': t('video_preset.av1_medium'),
+                'slow': t('video_preset.av1_slow'),
+            }
+        return {preset: t(f'video_preset.{preset}') for preset in VIDEO_PRESET_CHOICES}
+
+    def _on_video_codec_selected(self, _event=None) -> None:
+        selected = self._video_codec_display_var.get()
+        self.video_codec.set(next(
+            (codec for codec, label in self._video_codec_labels.items() if label == selected),
+            'libx264',
+        ))
+        self._video_preset_labels = self._preset_labels(self.video_codec.get())
+        self.video_preset_combo.configure(values=list(self._video_preset_labels.values()))
+        self._video_preset_display_var.set(
+            self._video_preset_labels.get(self.video_preset.get(), next(iter(self._video_preset_labels.values())))
+        )
+        self._update_conversion_controls()
+
+    def _on_video_preset_selected(self, _event=None) -> None:
+        self.video_preset.set(next(
+            (preset for preset, label in self._video_preset_labels.items()
+             if label == self._video_preset_display_var.get()),
+            'medium',
+        ))
+
     def _update_video_quality_label(self) -> None:
-        """現在の品質値から H.264 CRF の目安を表示する。"""
+        """現在の品質値から選択中コーデックの CRF の目安を表示する。"""
         quality = int(self.video_quality.get())
-        crf = quality_to_crf(quality)
+        codec = self.video_codec.get()
+        crf = quality_to_crf(quality, codec)
         self.video_quality_value_label.config(text=t('video_quality_value', quality=quality, crf=crf))
 
     def _build_pdf_section(self, parent):
@@ -754,13 +845,77 @@ class TkUiViewMixin:
         """
         img_lf = ttk.LabelFrame(parent, text=f' {t("label_image_compression")} ')
         img_lf.pack(fill='x', padx=8, pady=5)
+        self._image_normal_widgets = []
+        self._avif_widgets = []
+        self._image_compat_widgets = []
+        self._compat_mode_widgets = []
+
+        format_row = ttk.Frame(img_lf)
+        format_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(format_row, text=t('label_image_output_format')).pack(side='left')
+        self._image_output_display_var = tk.StringVar(value=t(f'image_output_format.{self.image_output_format.get()}'))
+        self.image_output_combo = ttk.Combobox(
+            format_row,
+            textvariable=self._image_output_display_var,
+            values=[t('image_output_format.original'), t('image_output_format.avif')],
+            state='readonly',
+            width=18,
+        )
+        self.image_output_combo.pack(side='left', padx=(8, 0))
+        self.image_output_combo.bind('<<ComboboxSelected>>', self._on_image_output_selected)
+        self._image_normal_widgets.append(self.image_output_combo)
+        ttk.Label(format_row, text=t('label_avif_quality')).pack(side='left', padx=(12, 0))
+        self.avif_quality_value_label = ttk.Label(format_row, text=str(self.avif_quality.get()), width=4)
+        self.avif_quality_value_label.pack(side='left', padx=3)
+        self.avif_quality_scale = tk.Scale(
+            format_row,
+            from_=0,
+            to=100,
+            orient='horizontal',
+            variable=self.avif_quality,
+            command=lambda value: self.avif_quality_value_label.config(text=str(int(float(value)))),
+            length=180,
+            showvalue=False,
+        )
+        self.avif_quality_scale.pack(side='left')
+        self._avif_widgets.extend((self.avif_quality_value_label, self.avif_quality_scale))
+
+        avif_row = ttk.Frame(img_lf)
+        avif_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(avif_row, text=t('label_avif_speed')).pack(side='left')
+        self.avif_speed_combo = ttk.Combobox(
+            avif_row,
+            textvariable=self.avif_speed,
+            values=tuple(str(speed) for speed in range(11)),
+            state='readonly',
+            width=6,
+        )
+        self.avif_speed_combo.pack(side='left', padx=(8, 0))
+        self._avif_widgets.append(self.avif_speed_combo)
+        self.avif_include_png_check = ttk.Checkbutton(
+            avif_row,
+            text=t('checkbox_avif_include_png'),
+            variable=self.avif_include_png,
+            command=self._update_conversion_controls,
+        )
+        self.avif_include_png_check.pack(side='left', padx=(12, 0))
+        self._avif_widgets.append(self.avif_include_png_check)
+        self.image_compat_check = ttk.Checkbutton(
+            avif_row,
+            text=t('checkbox_avif_to_jpeg_compat'),
+            variable=self.image_avif_to_jpeg_compat,
+            command=self._update_conversion_controls,
+        )
+        self.image_compat_check.pack(side='left', padx=(12, 0))
+        self._image_compat_widgets.append(self.image_compat_check)
+        self._compat_mode_widgets.append(self.image_compat_check)
 
         jpg_row = ttk.Frame(img_lf)
         jpg_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(jpg_row, text=t('label_jpg_quality')).pack(side='left')
         self.jpg_quality_label = ttk.Label(jpg_row, text=str(self.jpg_quality.get()), width=4)
         self.jpg_quality_label.pack(side='left', padx=5)
-        tk.Scale(
+        self.jpg_quality_scale = tk.Scale(
             jpg_row,
             from_=0,
             to=100,
@@ -769,14 +924,16 @@ class TkUiViewMixin:
             command=lambda v: self.jpg_quality_label.config(text=str(int(float(v)))),
             length=300,
             showvalue=False,
-        ).pack(side='left')
+        )
+        self.jpg_quality_scale.pack(side='left')
+        self._image_normal_widgets.append(self.jpg_quality_scale)
 
         png_row = ttk.Frame(img_lf)
         png_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(png_row, text=t('label_png_quality')).pack(side='left')
         self.png_quality_label = ttk.Label(png_row, text=str(self.png_quality.get()), width=4)
         self.png_quality_label.pack(side='left', padx=5)
-        tk.Scale(
+        self.png_quality_scale = tk.Scale(
             png_row,
             from_=0,
             to=100,
@@ -785,13 +942,15 @@ class TkUiViewMixin:
             command=lambda v: self.png_quality_label.config(text=str(int(float(v)))),
             length=300,
             showvalue=False,
-        ).pack(side='left')
+        )
+        self.png_quality_scale.pack(side='left')
         self.png_engine_note_label = ttk.Label(
             png_row,
             text=t('image_png_engine.pngquant', source=t(f'tool_source.{self.capabilities.pngquant_source}')) if self.use_pngquant.get() and self.capabilities.pngquant_available else t('image_png_engine.pillow', source=t(f'tool_source.{self.capabilities.pngquant_source}')),
             foreground='gray',
         )
         self.png_engine_note_label.pack(side='left', padx=(8, 0))
+        self._image_normal_widgets.extend((self.png_quality_scale, self.png_engine_note_label))
 
         pq_row = ttk.Frame(img_lf)
         pq_row.pack(fill='x', padx=5, pady=2)
@@ -802,10 +961,44 @@ class TkUiViewMixin:
             command=self._update_png_engine_labels,
         )
         self.pngquant_check.pack(side='left')
+        self._image_normal_widgets.append(self.pngquant_check)
         if not self.capabilities.pngquant_available:
             # 未検出時に UI からも無効化しておくと、実行時フォールバックの理由が分かりやすい。
             self.pngquant_check.config(state='disabled')
             ttk.Label(pq_row, text=t('note_pngquant_unavailable'), foreground='gray').pack(side='left', padx=10)
+
+    def _on_image_output_selected(self, _event=None) -> None:
+        selected = self._image_output_display_var.get()
+        self.image_output_format.set(
+            'avif' if selected == t('image_output_format.avif') else 'original'
+        )
+        self._update_conversion_controls()
+
+    def _set_widget_tooltip(self, widget: tk.Misc, text: str) -> None:
+        """指定された widget に必要時だけ表示する軽量ツールチップを設定する。"""
+        state = getattr(widget, '_pjp_tooltip_state', None)
+        if state is None:
+            state = {'text': '', 'window': None}
+            setattr(widget, '_pjp_tooltip_state', state)
+
+            def show(_event) -> None:
+                if not state['text'] or state['window'] is not None:
+                    return
+                window = tk.Toplevel(widget)
+                state['window'] = window
+                window.wm_overrideredirect(True)
+                window.wm_geometry(f'+{widget.winfo_rootx() + 12}+{widget.winfo_rooty() + 20}')
+                ttk.Label(window, text=state['text'], padding=5, relief='solid').pack()
+
+            def hide(_event) -> None:
+                window = state['window']
+                if window is not None:
+                    window.destroy()
+                    state['window'] = None
+
+            widget.bind('<Enter>', show, add='+')
+            widget.bind('<Leave>', hide, add='+')
+        state['text'] = text
 
     def _build_resize_section(self, parent):
         """画像リサイズ設定を手動指定と長辺指定の両方で提供する。

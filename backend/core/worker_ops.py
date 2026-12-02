@@ -81,6 +81,7 @@ def _csv_action_key(
     cancelled: bool = False,
     is_non_target: bool = False,
     image_target_extension: str | None = None,
+    video_compat_conversion: bool = False,
 ) -> str:
     if cancelled:
         return 'csv_action_cancelled'
@@ -93,6 +94,8 @@ def _csv_action_key(
             return 'csv_action_video_kept_original'
         if kept_original_reason == 'retention':
             return 'csv_action_video_kept_retention'
+        if video_compat_conversion:
+            return 'csv_action_compat_h264'
         return 'csv_action_video'
     if ext in {'jpg', 'jpeg', 'png', 'avif'}:
         if not processed:
@@ -381,6 +384,7 @@ def process_single_file(args):
         cancelled=cancelled,
         is_non_target=is_non_target,
         image_target_extension=image_target_extension,
+        video_compat_conversion=video_compat_mode,
     )
     msg = base_msg if out_size is None or (is_image_task and not processed) else compose_worker_message(base_msg, orig_size, out_size, log_language)
     return WorkerFileResult(

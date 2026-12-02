@@ -50,12 +50,13 @@ def main() -> None:
             'enable_disabled': app.video_enable_check.instate(('disabled',)),
             'quality_state': str(app.video_quality_scale.cget('state')),
             'h265_widget_present': hasattr(app, 'video_h265_rb'),
-            'codec_label': app.video_codec_label.cget('text'),
+            'codec_label': app.video_codec.get(),
+            'codec_options': list(app._video_codec_labels),
             'combos_readonly': [combo.instate(('readonly',)) for combo in app._video_combo_widgets],
             'combos_disabled': [combo.instate(('disabled',)) for combo in app._video_combo_widgets],
             'engine_status': app.video_engine_status_var.get(),
         }
-        if report.video_available:
+        if report.ffprobe_available and (report.h264_encode_available or report.av1_encode_available):
             app.video_enabled.set(False)
             app._update_video_controls()
             state['combos_disabled_after_toggle'] = all(combo.instate(('disabled',)) for combo in app._video_combo_widgets)

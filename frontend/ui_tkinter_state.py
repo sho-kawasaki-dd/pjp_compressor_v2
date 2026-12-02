@@ -9,12 +9,17 @@ Tk 変数の宣言を 1 箇所へ集めることで、view と controller の両
 import tkinter as tk
 
 from backend.settings import (
+    AVIF_QUALITY_DEFAULT,
+    AVIF_SPEED_DEFAULT,
+    AVIF_TARGET_PNG_DEFAULT,
     GS_DEFAULT_PRESET,
+    IMAGE_OUTPUT_FORMAT_DEFAULT,
     PDF_LOSSLESS_OPTIONS_DEFAULT,
     PDF_LOSSY_DPI_DEFAULT,
     PDF_LOSSY_JPEG_QUALITY_DEFAULT,
     PDF_LOSSY_PNG_QUALITY_DEFAULT,
     VIDEO_AUDIO_MODE_DEFAULT,
+    VIDEO_CODEC_DEFAULT,
     VIDEO_ENABLED_DEFAULT,
     VIDEO_MAX_LONG_EDGE_DEFAULT,
     VIDEO_PRESET_DEFAULT,
@@ -70,6 +75,11 @@ class TkUiStateMixin:
         self.jpg_quality: tk.IntVar = tk.IntVar(value=70)
         self.png_quality: tk.IntVar = tk.IntVar(value=70)
         self.use_pngquant: tk.BooleanVar = tk.BooleanVar(value=True)
+        self.image_output_format: tk.StringVar = tk.StringVar(value=IMAGE_OUTPUT_FORMAT_DEFAULT)
+        self.avif_quality: tk.IntVar = tk.IntVar(value=AVIF_QUALITY_DEFAULT)
+        self.avif_speed: tk.StringVar = tk.StringVar(value=str(AVIF_SPEED_DEFAULT))
+        self.avif_include_png: tk.BooleanVar = tk.BooleanVar(value=AVIF_TARGET_PNG_DEFAULT)
+        self.image_avif_to_jpeg_compat: tk.BooleanVar = tk.BooleanVar(value=False)
 
         # リサイズ設定。
         self.resize_enabled: tk.BooleanVar = tk.BooleanVar(value=False)
@@ -81,6 +91,7 @@ class TkUiStateMixin:
 
         # 動画圧縮設定。品質は UI 専用の 0〜100 で、CRF への変換は mapper が行う。
         self.video_enabled: tk.BooleanVar = tk.BooleanVar(value=VIDEO_ENABLED_DEFAULT)
+        self.video_codec: tk.StringVar = tk.StringVar(value=VIDEO_CODEC_DEFAULT)
         self.video_av1_to_h264_compat: tk.BooleanVar = tk.BooleanVar(value=False)
         self.video_quality: tk.IntVar = tk.IntVar(value=VIDEO_QUALITY_DEFAULT)
         self.video_preset: tk.StringVar = tk.StringVar(value=VIDEO_PRESET_DEFAULT)

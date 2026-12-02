@@ -39,6 +39,8 @@ def test_video_cleanup_extensions_derive_from_backend() -> None:
     assert frontend_settings.VIDEO_CLEANUP_EXTENSIONS == {f'.{ext}' for ext in backend_settings.VIDEO_EXTENSIONS}
     assert frontend_settings.VIDEO_CLEANUP_EXTENSIONS <= frontend_settings.INPUT_DIR_CLEANUP_EXTENSIONS
     assert frontend_settings.VIDEO_CLEANUP_EXTENSIONS <= frontend_settings.OUTPUT_DIR_CLEANUP_EXTENSIONS
+    assert '.avif' in frontend_settings.INPUT_DIR_CLEANUP_EXTENSIONS
+    assert '.avif' in frontend_settings.OUTPUT_DIR_CLEANUP_EXTENSIONS
 
 
 def test_aac_bitrate_for_channels() -> None:

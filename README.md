@@ -1,10 +1,10 @@
 # PDF / JPG / PNG Compressor v2
 
-**Batch-compress PDF, JPEG, PNG, and video files by folder — Windows GUI application.**
-フォルダ単位で PDF・JPEG・PNG・動画ファイルを一括圧縮できる Windows GUI アプリケーションです。
+**Batch-compress PDF, JPEG, PNG, AVIF, and video files by folder — Windows GUI application.**
+フォルダ単位で PDF・JPEG・PNG・AVIF・動画ファイルを一括圧縮できる Windows GUI アプリケーションです。
 
-> Video support described below is included in **v2.7.0**; earlier releases may not include it.
-> 以下の動画機能は **v2.7.0** に含まれます。以前のリリースには含まれない場合があります。
+> AVIF and AV1 support is introduced in **v2.8.0**. Earlier releases may not include these features.
+> AVIF / AV1 対応は **v2.8.0** で追加されます。以前のリリースには含まれない場合があります。
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.13%2B-blue)](https://www.python.org/)
@@ -25,12 +25,16 @@
   Pillow による品質指定圧縮（0–100）。
 - Lossy PNG compression via pngquant when available.
   pngquant によるPNG不可逆圧縮（利用可能な場合）。
+- Optional JPEG-to-AVIF output with quality and speed controls. PNG conversion is opt-in; AVIF outputs that are not smaller keep the original. AVIF-to-JPEG compatibility conversion is separate and may increase file size.
+  JPEG の AVIF 出力（品質・速度設定）に対応し、PNG は任意で対象にできます。AVIF 出力が小さくならない場合は元画像を維持します。AVIF→JPEG 互換変換は別設定で、容量が増える場合があります。
 - Batch resizing: manual (width / height) or long-edge preset (640–3840 px) with aspect-ratio preservation.
   バッチリサイズ：手動（幅/高さ）または長辺プリセット（640〜3840 px）、アスペクト比保持対応。
 
 **Video Compression / 動画圧縮**
-- ffmpeg / ffprobe process `.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`, `.wmv`, and `.m4v`; H.264 output, quality, preset, audio mode, and long-edge resizing are supported. H.265/HEVC is prohibited: HEVC inputs are copied unchanged without starting ffmpeg.
-  ffmpeg / ffprobe で `.mp4`、`.mov`、`.avi`、`.mkv`、`.webm`、`.wmv`、`.m4v` を処理し、H.264出力、品質、速度、音声処理、長辺リサイズに対応します。H.265/HEVCは禁止し、HEVC入力はffmpegを起動せず元ファイルをそのままコピーします。
+- ffmpeg / ffprobe process `.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`, `.wmv`, and `.m4v`; H.264 or AV1 output can be selected. Normal video output is kept only when smaller. AV1-to-H.264 compatibility conversion always emits a verified conversion even when larger.
+  ffmpeg / ffprobe で動画を処理し、H.264 または AV1 出力を選べます。通常の動画出力は元より小さい場合のみ採用し、AV1→H.264 互換変換は検証済みの出力を容量に関係なく作成します。
+- AV1 video conversion requires a usable AV1 decoder. H.265/HEVC is prohibited and HEVC inputs are copied unchanged without starting ffmpeg. In compatibility mode, only the explicitly enabled AVIF and/or AV1 categories are processed; other files are skipped (or copied unchanged when mirror mode is enabled).
+  AV1 動画の変換には利用可能な AV1 デコーダーが必要です。H.265/HEVC は対象外で、HEVC 入力は ffmpeg を起動せず維持します。互換変換モードでは選択した AVIF / AV1 のみ処理し、それ以外には触れません（ミラー設定時のみ無変換コピー）。
 - The first non-cover video, all audio and subtitle tracks, and related language, selection, chapter, orientation, and metadata information are preserved where possible. Additional video and cover art are outside the preservation target.
   最初のカバーアート以外の本編映像、全音声・全字幕、および言語・選択状態・チャプター・表示向き・メタデータなどの関連情報を可能な限り保持します。追加映像とカバーアートは保持対象外です。
 - Audio defaults to copying AAC, MP3, AC-3, E-AC-3, ALAC, and FLAC. Other codecs, including Opus, are converted to AAC per track with a log notice; explicit AAC changes audio quality, and **No audio** removes all audio. Container support does not guarantee playback on every device.
@@ -51,6 +55,8 @@
   `ThreadPoolExecutor` による並列処理で大量ファイルにも対応。
 - Per-file statistics and CSV log export.
   ファイルごとの圧縮統計と CSV ログ出力。
+- Compatibility conversions are included in totals; overall size growth is reported as an increase rather than a reduction.
+  互換変換も完了統計に含め、合計サイズが増えた場合は削減ではなく増加として表示します。
 - Graceful degradation — app remains functional even when Ghostscript or pngquant is absent.
   Ghostscript / pngquant が未導入でもアプリは起動を継続し、該当機能のみ無効化されます。
 
@@ -99,6 +105,8 @@ For releases that include Ghostscript, pngquant, or FFmpeg binaries in the insta
 - `libimagequant-main.zip` — libimagequant (pngquant dependency)
 - `pngquant-main.zip` — pngquant
 - `x264-source.tar.gz` — x264 source used by the approved FFmpeg build
+- `svt-av1-source.tar.gz` — SVT-AV1 4.0.0 source used by the approved FFmpeg build
+- `dav1d-source.tar.gz` — dav1d 1.5.3 source used by the approved FFmpeg build
 - `ghostpdl-10.08.0.tar.gz` — Ghostscript
 - `ffmpeg-source.tar.gz` — FFmpeg n9.0.2 source used by the approved build
 
@@ -224,8 +232,11 @@ For the FFmpeg n9.0.2 source used in this build, no changes, additions, or delet
 The change statement is relative to the FFmpeg n9.0.2 source used for this build: its build script applies no source patches. It does not claim that the IJG-derived files are identical to the original IJG files, and it does not apply to other FFmpeg builds. The exact binaries, this notice, and corresponding source archives are covered by the approval recorded in the [distribution manifest](Documentation/ffmpeg-x264-av1-candidate-manifest.json).
 変更内容は、このビルドで使用した FFmpeg n9.0.2 ソースを基準とした記述です。ビルドスクリプトはソースパッチを適用していません。この記述は IJG 由来ファイルが IJG 原典と同一であることを意味せず、他の FFmpeg ビルドにも適用されません。対象バイナリ・この表示・対応ソースアーカイブは[配布マニフェスト](Documentation/ffmpeg-x264-av1-candidate-manifest.json)に記録された承認範囲に含まれます。
 
-The app only uses H.264 (`libx264`) for video output. It does not encode or decode H.265/HEVC; if any video stream (including cover art) is HEVC, the app probes stream metadata and copies the original file unchanged without starting `ffmpeg`. System `ffmpeg` and `ffprobe` on `PATH` take priority; the approved x264, SVT-AV1, and dav1d build under `vendor/ffmpeg-windows/` is the fallback and is included in frozen builds and `vendor.zip` after manifest hash verification. The gyan.dev `9.0.2-full_build` is not approved and must not be used or bundled. Detection is cached until the app restarts.
-アプリの動画出力は H.264（`libx264`）のみです。H.265/HEVC のエンコード・デコードは行いません。カバーアートを含むいずれかの映像ストリームが HEVC の場合、ストリーム情報だけを調べ、`ffmpeg` を起動せず元ファイルをそのままコピーします。PATH 上の system `ffmpeg` / `ffprobe` を優先し、未検出の場合は `vendor/ffmpeg-windows/` の承認済みx264・SVT-AV1・dav1d版をfallbackとして使用します。凍結版と `vendor.zip` にもマニフェストのハッシュ検証後に同梱します。gyan.dev `9.0.2-full_build` は承認対象外であり、使用・梱包しません。検出結果はアプリ再起動までキャッシュされます。
+The app supports H.264 (`libx264`) and AV1 (`libsvtav1`) video output. It does not encode or decode H.265/HEVC; if any video stream (including cover art) is HEVC, the app probes stream metadata and keeps the original without starting `ffmpeg`. AV1 inputs require an available decoder for normal compression. System `ffmpeg` and `ffprobe` on `PATH` take priority; the approved x264, SVT-AV1, and dav1d build under `vendor/ffmpeg-windows/` is the fallback and is included in frozen builds and `vendor.zip` after manifest hash verification. The gyan.dev `9.0.2-full_build` is not approved and must not be used or bundled. Detection is cached until the app restarts.
+アプリの動画出力は H.264（`libx264`）と AV1（`libsvtav1`）に対応します。H.265/HEVC のエンコード・デコードは行いません。カバーアートを含むいずれかの映像ストリームが HEVC の場合、ストリーム情報を調べ、`ffmpeg` を起動せず元ファイルを維持します。AV1入力の通常圧縮には利用可能なデコーダーが必要です。PATH 上の system `ffmpeg` / `ffprobe` を優先し、未検出の場合は `vendor/ffmpeg-windows/` の承認済みx264・SVT-AV1・dav1d版をfallbackとして使用します。凍結版と `vendor.zip` にもマニフェストのハッシュ検証後に同梱します。gyan.dev `9.0.2-full_build` は承認対象外であり、使用・梱包しません。検出結果はアプリ再起動までキャッシュされます。
+
+AVIF output and compatibility conversions are optional. AVIF→JPEG and AV1→H.264 compatibility conversions can increase file size; when either compatibility option is enabled, only the explicitly selected conversion categories are processed. Other files are left untouched unless mirror-copy mode is enabled.
+AVIF出力と互換変換は任意機能です。AVIF→JPEG・AV1→H.264互換変換では容量が増えることがあります。どちらかの互換変換がONの場合、選択した種類のファイルだけを処理し、ミラーコピーがONの場合を除き他のファイルには触れません。
 
 **Redistribution approval:** the exact FFmpeg 9.0.2 build with x264, SVT-AV1 4.0.0, and dav1d 1.5.3 identified by the [manifest](Documentation/ffmpeg-x264-av1-candidate-manifest.json) is approved for distribution with its corresponding source archives and notices. This does not approve the gyan.dev full build, other builds, or any package that omits the corresponding sources and notices. The approval is a project decision, not legal advice or a warranty of third-party rights.
 **再配布承認:** [マニフェスト](Documentation/ffmpeg-x264-av1-candidate-manifest.json)で特定した FFmpeg 9.0.2（x264、SVT-AV1 4.0.0、dav1d 1.5.3）ビルドは、対応ソースアーカイブと表示を併せた配布を承認済みです。gyan.dev full build、他のビルド、または対応ソースと表示を欠く配布物は承認対象外です。この承認はプロジェクト上の判断であり、法的助言や第三者権利の保証ではありません。

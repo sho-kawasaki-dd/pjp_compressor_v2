@@ -12,10 +12,6 @@ from typing import Literal
 
 from backend.contracts import CompressionRequest, VideoCompressionConfig
 from backend.settings import (
-    AVIF_QUALITY_DEFAULT,
-    AVIF_SPEED_DEFAULT,
-    AVIF_TARGET_PNG_DEFAULT,
-    IMAGE_OUTPUT_FORMAT_DEFAULT,
     VIDEO_ALLOWED_AUDIO_MODES,
     VIDEO_ALLOWED_PRESETS_BY_CODEC,
     VIDEO_CRF_DEFAULT_BY_CODEC,
@@ -150,8 +146,12 @@ def resolve_pdf_lossless_options(
 
 
 def build_video_config(app: CompressionRequestAppProtocol) -> VideoCompressionConfig | None:
-    """既定の H.264 出力設定を構築する（既存呼び出しとの互換用）。"""
-    return build_video_config_for_codec(app, 'libx264')
+    """UI が選択したコーデックの動画設定を構築する。"""
+    codec = getattr(app, 'video_codec', None)
+    selected = codec.get() if codec is not None else 'libx264'
+    if selected not in ('libx264', 'libsvtav1'):
+        selected = 'libx264'
+    return build_video_config_for_codec(app, selected)
 
 
 def build_video_config_for_codec(
@@ -163,7 +163,7 @@ def build_video_config_for_codec(
     Combobox の表示名は view 側で backend 値へ変換済みの変数に保持するが、想定外の値が
     入っても backend の検証エラーにせず、安全な既定値へ寄せる。
     """
-    compat_mode = app.video_av1_to_h264_compat.get()
+    compat_mode = app.video_enabled.get() and app.video_av1_to_h264_compat.get()
     if not app.video_enabled.get() and not compat_mode:
         return None
 
@@ -172,7 +172,7 @@ def build_video_config_for_codec(
     preset = app.video_preset.get()
     if codec == 'libsvtav1':
         preset = _SVT_AV1_PRESET_BY_UI_PRESET.get(preset, VIDEO_PRESET_DEFAULT_BY_CODEC[codec])
-    elif preset not in VIDEO_ALLOWED_PRESETS_BY_CODEC[codec]:
+    elif codec == 'libx264' and preset not in VIDEO_ALLOWED_PRESETS_BY_CODEC[codec]:
         preset = VIDEO_PRESET_DEFAULT_BY_CODEC[codec]
     audio_mode = app.video_audio_mode.get()
     if audio_mode not in VIDEO_ALLOWED_AUDIO_MODES:
@@ -211,6 +211,11 @@ def build_compression_request(app: CompressionRequestAppProtocol) -> RequestBuil
     extract_zip = app.extract_zip.get()
     zip_output_enabled = extract_zip and app.zip_output_enabled.get()
 
+    image_compat = app.image_avif_to_jpeg_compat.get()
+    video_compat = app.video_enabled.get() and app.video_av1_to_h264_compat.get()
+    video_config = None
+    if not (image_compat and not video_compat):
+        video_config = build_video_config(app)
     request = CompressionRequest(
         input_dir=app.input_dir.get(),
         output_dir=app.output_dir.get(),
@@ -235,11 +240,12 @@ def build_compression_request(app: CompressionRequestAppProtocol) -> RequestBuil
         debug_mode=app.debug_mode.get(),
         copy_non_target_files=app.copy_non_target_files.get(),
         log_language=get_current_language(),
-        video_config=build_video_config(app),
-        image_output_format=IMAGE_OUTPUT_FORMAT_DEFAULT,
-        avif_quality=AVIF_QUALITY_DEFAULT,
-        avif_speed=AVIF_SPEED_DEFAULT,
-        avif_include_png=AVIF_TARGET_PNG_DEFAULT,
+        video_config=video_config,
+        image_output_format='original' if image_compat else app.image_output_format.get(),
+        avif_quality=app.avif_quality.get(),
+        avif_speed=to_non_negative_int(app.avif_speed.get(), max_value=10),
+        avif_include_png=app.avif_include_png.get(),
+        avif_to_jpeg_compat=image_compat,
     )
 
     return RequestBuildResult(

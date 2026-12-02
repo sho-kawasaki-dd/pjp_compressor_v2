@@ -27,10 +27,11 @@ system 優先 / vendor fallback / 未検出を解決]
     C1 -- いいえ --> D
     C4 --> D
     C --> D[圧縮設定]
-    D --> D1[出力設定で debug_mode を選択 任意]
-    D1 --> D2[アプリ設定タブで効果音トグル変更 任意]
-    D2 --> D3[変更時は app_settings を JSON へ即時保存]
-    D3 --> E[CompressionRequest を組み立て]
+    D --> D1[画像出力形式・動画コーデック・互換変換を設定]
+    D1 --> D2[出力設定で debug_mode を選択 任意]
+    D2 --> D3[アプリ設定タブで効果音トグル変更 任意]
+    D3 --> D4[変更時は app_settings を JSON へ即時保存]
+    D4 --> E[CompressionRequest を組み立て\n互換変換時は通常設定を実効値へ正規化]
     E --> F[run_compression_request 呼び出し]
     F --> G[run_compression_job 実行]
     G --> H[ZIP展開ON時は一時作業領域で再帰展開
@@ -38,7 +39,12 @@ member数 展開後合計サイズ 危険pathを検査]
     H --> I[入力ファイルを再帰走査]
     I --> J[ファイル単位タスク化]
     J --> K[ThreadPoolExecutorで並列処理]
-    K --> L{worker_opsで拡張子分岐}
+    K --> K0{互換変換がON?}
+    K0 -- はい --> K1{ONカテゴリの対象?}
+    K1 -- AVIF --> CAVIF[AVIF → JPEG\n容量増加でも出力]
+    K1 -- AV1動画 --> CAV1[AV1 → H.264\n条件検証後に出力]
+    K1 -- 対象外 --> T[対象外としてスキップ\nミラーONのみ無変換コピー]
+    K0 -- いいえ --> L{worker_opsで拡張子分岐}
     L -- PDF --> M{pdf_engine}
     M -- ghostscript --> N[Ghostscript圧縮
 system→bundled→skip
@@ -58,22 +64,38 @@ timeout DPI正規化 dSAFER]
     O5 --> O1
     O6 --> O1
     O7 --> O1
-    L -- JPG/JPEG --> P[Pillow圧縮]
-    L -- PNG --> Q{use_pngquant}
+    L -- JPG/JPEG --> P0{画像出力形式}
+    P0 -- 元の形式 --> P[Pillow圧縮]
+    P0 -- AVIF --> P1[AVIF変換\n小さくならなければ元画像を維持]
+    L -- PNG --> P2{AVIF出力かつPNG対象?}
+    P2 -- はい --> P1
+    P2 -- いいえ --> Q{use_pngquant}
     Q -- true --> R[pngquant圧縮
 system→bundled→Pillow fallback
 quality正規化 timeout]
     Q -- false --> S[Pillow圧縮]
+    L -- 動画 --> V0{出力コーデック}
+    V0 -- H.264 --> V1[libx264でMP4出力]
+    V0 -- AV1 --> V2[libsvtav1でMP4出力]
+    V1 --> V3{検証済みかつ小さい?}
+    V2 --> V3
+    V3 -- はい --> V4[MP4を配置]
+    V3 -- いいえ --> V5[元ファイルを維持]
     L -- その他 --> T[圧縮対象外として通過]
     N --> U[ProgressEvent log/progress]
     O --> U
     P --> U
+    P1 --> U
     R --> U
     S --> U
+    CAVIF --> U
+    CAV1 --> U
+    V4 --> U
+    V5 --> U
     T --> U
     U --> V{全タスク完了?}
     V -- いいえ --> L
-    V -- はい --> W[ProgressEvent stats とCSV出力]
+    V -- はい --> W[ProgressEvent stats とCSV出力\n互換変換も集計・容量増加を表示]
     W --> X[クリーンアップ実行時は play_cleanup_sound に応じて warning.wav 再生]
 ```
 
@@ -97,6 +119,7 @@ sequenceDiagram
     participant Native as NativePDF(PyMuPDF+pikepdf)
     participant PNGQ as pngquant
     participant PIL as Pillow
+    participant FFmpeg as FFmpeg
 
     App->>Config: load_app_settings() / UIカタログ読込
     Config-->>App: app_settings + 表示カタログ
@@ -114,6 +137,7 @@ sequenceDiagram
     User->>Ctrl: 圧縮開始クリック
     Ctrl->>Mapper: build_compression_request()
     Mapper-->>Ctrl: CompressionRequest(debug_mode を含む)
+    Note over Mapper,Runner: 互換変換がONなら通常圧縮設定を実効値へ正規化。対象外カテゴリは処理しない
     Ctrl->>Runner: run_compression_request(request)
     Runner->>FS: ZIP展開ON時は一時作業領域で展開（入力不変）
     Runner->>FS: ファイル一覧取得
@@ -149,8 +173,14 @@ sequenceDiagram
                 end
                 Native-->>Worker: 出力PDF
             end
+        else AVIF 互換変換
+            Worker->>PIL: AVIF読み込み・静止画判定・JPEG変換
+            PIL-->>Worker: JPEG出力（容量増加でも配置）
         else JPG/PNG
-            alt PNG and request.use_pngquant
+            alt JPEG/対象PNG and output_format == AVIF
+                Worker->>PIL: AVIFエンコード
+                PIL-->>Worker: 小さくなった場合のみAVIFを配置
+            else PNG and request.use_pngquant
                 Worker->>Svc: image_service
                 Svc->>PNGQ: PNG圧縮
                 alt pngquant 成功
@@ -163,6 +193,17 @@ sequenceDiagram
                 Svc->>PIL: 画像圧縮
                 PIL-->>Worker: 出力画像
             end
+        else 動画
+            alt 通常圧縮・出力codec == libsvtav1
+                Worker->>FFmpeg: AV1 MP4エンコード・出力検証
+                FFmpeg-->>Worker: 小さくなった場合のみMP4を配置
+            else AV1→H.264互換変換
+                Worker->>FFmpeg: AV1判定・互換性検証・H.264変換
+                FFmpeg-->>Worker: 検証済みMP4（容量増加でも配置）
+            else H.264通常圧縮
+                Worker->>FFmpeg: H.264 MP4エンコード・出力検証
+                FFmpeg-->>Worker: 小さくなった場合のみMP4を配置
+            end
         else その他
             Worker->>Worker: 入力フォルダに残す
         end
@@ -174,6 +215,7 @@ sequenceDiagram
     end
 
     Runner->>Ctr: ProgressEvent(kind=stats)
+    Note over Runner,Ctr: 互換変換も処理件数・前後サイズに含め、合計増加時は「増加」と表示
     Ctr-->>App: 統計イベント通知
     User->>Ctrl: クリーンアップ実行
     alt play_cleanup_sound == True
@@ -201,10 +243,17 @@ classDiagram
         +jpg_quality: IntVar
         +png_quality: IntVar
         +use_pngquant: BooleanVar
+        +image_output_format: StringVar
+        +avif_quality: IntVar
+        +avif_speed: StringVar
+        +avif_include_png: BooleanVar
+        +image_avif_to_jpeg_compat: BooleanVar
         +resize_enabled: BooleanVar
         +resize_mode: StringVar
         +csv_enable: BooleanVar
         +debug_mode: BooleanVar
+        +video_codec: StringVar
+        +video_av1_to_h264_compat: BooleanVar
         +start_compress()
         +cleanup_input()
         +cleanup_output()

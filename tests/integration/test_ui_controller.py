@@ -47,11 +47,14 @@ class DummyWidget:
         self.packed = False
         self.text = None
 
-    def config(self, state=None, text=None):
+    def config(self, state=None, text=None, **kwargs):
         if state is not None:
             self.state = state
         if text is not None:
             self.text = text
+        self.options = kwargs
+
+    configure = config
 
     def pack(self, **_kwargs):
         self.packed = True
@@ -129,6 +132,12 @@ class DummyRequest:
     use_pngquant: bool = True
     zip_output_enabled: bool = False
     debug_mode: bool = True
+    image_output_format: str = 'original'
+    avif_quality: int = 60
+    avif_speed: int = 6
+    avif_include_png: bool = False
+    avif_to_jpeg_compat: bool = False
+    video_config: object | None = None
 
 
 class ControllerHost(TkUiControllerMixin):
@@ -152,7 +161,13 @@ class ControllerHost(TkUiControllerMixin):
         self.jpg_quality = DummyVar(70)
         self.png_quality = DummyVar(70)
         self.use_pngquant = DummyVar(True)
+        self.image_output_format = DummyVar('original')
+        self.avif_quality = DummyVar(60)
+        self.avif_speed = DummyVar('6')
+        self.avif_include_png = DummyVar(False)
+        self.image_avif_to_jpeg_compat = DummyVar(False)
         self.resize_enabled = DummyVar(False)
+        self.resize_mode = DummyVar('manual')
         self.auto_switch_log_tab = DummyVar(True)
         self.play_startup_sound = DummyVar(True)
         self.play_cleanup_sound = DummyVar(True)
@@ -183,6 +198,8 @@ class ControllerHost(TkUiControllerMixin):
         self._native_lossless_widgets = [DummyWidget()]
         self._gs_custom_dpi_widgets = [DummyWidget()]
         self._gs_lossless_widgets = [DummyWidget()]
+        self._gs_preset_widgets = [DummyWidget()]
+        self.gs_use_lossless_cb = DummyWidget()
         self.resize_width_entry = DummyWidget()
         self.resize_height_entry = DummyWidget()
         self.resize_keep_aspect_chk = DummyWidget()
@@ -193,6 +210,8 @@ class ControllerHost(TkUiControllerMixin):
         self.zip_output_enabled = DummyVar(False)
         self.zip_output_check = DummyWidget()
         self.video_enabled = DummyVar(True)
+        self.video_codec = DummyVar('libx264')
+        self.video_av1_to_h264_compat = DummyVar(False)
         self.video_quality = DummyVar(75)
         self.video_preset = DummyVar('medium')
         self.video_audio_mode = DummyVar('copy')
@@ -202,11 +221,26 @@ class ControllerHost(TkUiControllerMixin):
         self.video_quality_scale = DummyWidget()
         self.video_quality_value_label = DummyWidget()
         self.video_codec_label = DummyWidget()
+        self.video_codec_combo = DummyWidget()
         self.video_preset_combo = DummyWidget()
         self.video_audio_combo = DummyWidget()
         self.video_long_edge_combo = DummyWidget()
         self._video_widgets = [self.video_quality_scale]
-        self._video_combo_widgets = [self.video_preset_combo, self.video_audio_combo, self.video_long_edge_combo]
+        self.video_compat_check = DummyWidget()
+        self.video_av1_speed_note = DummyWidget()
+        self._video_combo_widgets = [self.video_codec_combo, self.video_preset_combo, self.video_audio_combo, self.video_long_edge_combo]
+        self._image_normal_widgets = []
+        self._avif_widgets = []
+        self._image_compat_widgets = []
+        self._compat_mode_widgets = []
+        self.image_output_combo = DummyWidget()
+        self.jpg_quality_scale = DummyWidget()
+        self.png_quality_scale = DummyWidget()
+        self.pngquant_check = DummyWidget()
+        self.image_compat_check = DummyWidget()
+        self.avif_quality_scale = DummyWidget()
+        self.avif_speed_combo = DummyWidget()
+        self.avif_include_png_check = DummyWidget()
         self.start_button = DummyWidget()
         self.stop_button = DummyWidget()
         self.cleanup_input_button = DummyWidget()
@@ -840,6 +874,36 @@ def test_update_video_controls_follows_enable_toggle(tmp_path: Path) -> None:
     host._refresh_video_engine_status()
     assert host.video_engine_status_var.get() == '（ffmpeg:system, ffprobe:bundled）'
     assert 'H.265' not in host.video_engine_status_var.get()
+
+
+def test_compatibility_mode_disables_normal_settings_and_video_off_clears_flag(tmp_path: Path) -> None:
+    host = ControllerHost(tmp_path)
+    host.capabilities = CapabilityReport(
+        True, True, 'C:/gs.exe', None, avif_available=True,
+    )
+    host._image_normal_widgets = [host.jpg_quality_scale, host.png_quality_scale]
+    host._avif_widgets = [host.avif_quality_scale, host.avif_speed_combo, host.avif_include_png_check]
+    host.image_avif_to_jpeg_compat.set(True)
+
+    host._update_conversion_controls()
+
+    assert host.jpg_quality_scale.state == 'disabled'
+    assert host.png_quality_scale.state == 'disabled'
+    assert host.avif_quality_scale.state == 'disabled'
+    assert host.native_rb.state == 'disabled'
+
+    host.video_av1_to_h264_compat.set(True)
+    host.video_enabled.set(False)
+    host._update_video_controls()
+    assert host.video_av1_to_h264_compat.get() is False
+
+
+def test_stats_label_reports_growth_instead_of_reduction(tmp_path: Path) -> None:
+    host = ControllerHost(tmp_path)
+    host._update_stats_ui(100, 125, -25, -25.0)
+    assert '増加=25' in host.stats_var.get()
+    assert '削減=' not in host.stats_var.get()
+    assert 'サイズ増加 25.0%' in host.status_var.get()
 
 
 def test_cleanup_output_takes_output_lock_and_skips_when_in_use(

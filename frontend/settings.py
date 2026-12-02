@@ -125,8 +125,8 @@ VIDEO_LONG_EDGE_CHOICES = ('3840', '1920', '1280', '854')
 # 動画拡張子は backend を正とし、二重定義によるズレを防ぐ。
 VIDEO_CLEANUP_EXTENSIONS = {f'.{ext}' for ext in VIDEO_EXTENSIONS}
 
-INPUT_DIR_CLEANUP_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.zip'} | VIDEO_CLEANUP_EXTENSIONS
-OUTPUT_DIR_CLEANUP_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.csv', '.zip'} | VIDEO_CLEANUP_EXTENSIONS
+INPUT_DIR_CLEANUP_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.avif', '.zip'} | VIDEO_CLEANUP_EXTENSIONS
+OUTPUT_DIR_CLEANUP_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.avif', '.csv', '.zip'} | VIDEO_CLEANUP_EXTENSIONS
 
 APP_DEFAULT_INPUT_DIR = APP_BASE_DIR / 'input_files'
 APP_DEFAULT_OUTPUT_DIR = APP_BASE_DIR / 'output_files'

@@ -180,6 +180,39 @@ def test_process_single_file_preserves_hevc_prohibition_in_csv_notes(
     assert outcome.notes == 'hevc_input_prohibited'
 
 
+def test_video_compat_conversion_has_compatibility_csv_action(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / 'clip.mov'
+    source.write_bytes(b'original')
+    output = tmp_path / 'out' / 'clip.mp4'
+    output.parent.mkdir()
+    output.write_bytes(b'converted')
+    config = VideoCompressionConfig(av1_to_h264_compat=True)
+
+    monkeypatch.setattr(
+        worker_ops,
+        'compress_video_ffmpeg',
+        lambda *_args, **_kwargs: VideoCompressResult(
+            ok=True, message='converted', final_outpath=str(output),
+        ),
+    )
+    result = worker_ops.process_single_file(
+        build_task(
+            source, output, 'mov',
+            *video_extra(
+                video_config=config,
+                original_outpath=str(tmp_path / 'out' / 'clip.mov'),
+                video_temp_dir=str(tmp_path / 'work'),
+            ),
+        )
+    )
+
+    assert result.processed
+    assert result.action_key == 'csv_action_compat_h264'
+
+
 @pytest.mark.parametrize(
     ('result', 'expected_key', 'expected_processed'),
     [

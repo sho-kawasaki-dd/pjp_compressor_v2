@@ -22,6 +22,11 @@ class CompressionRequestAppProtocol(Protocol):
     jpg_quality: tk.IntVar
     png_quality: tk.IntVar
     use_pngquant: tk.BooleanVar
+    image_output_format: tk.StringVar
+    avif_quality: tk.IntVar
+    avif_speed: tk.StringVar
+    avif_include_png: tk.BooleanVar
+    image_avif_to_jpeg_compat: tk.BooleanVar
     pdf_engine: tk.StringVar
     pdf_mode: tk.StringVar
     pdf_dpi: tk.IntVar
@@ -51,6 +56,8 @@ class CompressionRequestAppProtocol(Protocol):
     play_cleanup_sound: tk.BooleanVar
     ui_language: tk.StringVar
     video_enabled: tk.BooleanVar
+    video_codec: tk.StringVar
+    video_av1_to_h264_compat: tk.BooleanVar
     video_av1_to_h264_compat: tk.BooleanVar
     video_quality: tk.IntVar
     video_preset: tk.StringVar
@@ -92,11 +99,24 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
     video_quality_scale: tk.Scale
     video_quality_value_label: ttk.Label
     video_codec_label: ttk.Label
+    video_codec_combo: ttk.Combobox
     video_preset_combo: ttk.Combobox
     video_audio_combo: ttk.Combobox
     video_long_edge_combo: ttk.Combobox
     _video_widgets: list[tk.Misc]
     _video_combo_widgets: list[ttk.Combobox]
+    _image_normal_widgets: list[tk.Misc]
+    _avif_widgets: list[tk.Misc]
+    _image_compat_widgets: list[tk.Misc]
+    _compat_mode_widgets: list[tk.Misc]
+    image_output_combo: ttk.Combobox
+    avif_quality_scale: tk.Scale
+    avif_speed_combo: ttk.Combobox
+    avif_include_png_check: ttk.Checkbutton
+    image_compat_check: ttk.Checkbutton
+    video_compat_check: ttk.Checkbutton
+    video_av1_speed_note: ttk.Label
+    _set_widget_tooltip: Callable[[tk.Misc, str], None]
     native_rb: ttk.Radiobutton
     gs_rb: ttk.Radiobutton
     native_frame: ttk.Frame

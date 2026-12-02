@@ -40,6 +40,11 @@ class DummyApp:
         self.jpg_quality = DummyVar(70)
         self.png_quality = DummyVar(60)
         self.use_pngquant = DummyVar(True)
+        self.image_output_format = DummyVar('original')
+        self.avif_quality = DummyVar(60)
+        self.avif_speed = DummyVar('6')
+        self.avif_include_png = DummyVar(False)
+        self.image_avif_to_jpeg_compat = DummyVar(False)
         self.pdf_engine = DummyVar('native')
         self.pdf_mode = DummyVar('both')
         self.pdf_dpi = DummyVar(144)
@@ -66,6 +71,7 @@ class DummyApp:
         self.debug_mode = DummyVar(True)
         self.copy_non_target_files = DummyVar(False)
         self.video_enabled = DummyVar(True)
+        self.video_codec = DummyVar('libx264')
         self.video_av1_to_h264_compat = DummyVar(False)
         self.video_quality = DummyVar(75)
         self.video_preset = DummyVar('medium')
@@ -178,6 +184,52 @@ def test_build_compression_request_clears_zip_output_when_extract_zip_off() -> N
     assert result.request.zip_output_enabled is False
 
 
+def test_build_compression_request_maps_avif_settings_and_compatibility_mode() -> None:
+    app = DummyApp()
+    app.image_output_format.set('avif')
+    app.avif_quality.set(72)
+    app.avif_speed.set('3')
+    app.avif_include_png.set(True)
+    request = build_compression_request(app).request
+    assert (
+        request.image_output_format,
+        request.avif_quality,
+        request.avif_speed,
+        request.avif_include_png,
+        request.avif_to_jpeg_compat,
+    ) == ('avif', 72, 3, True, False)
+
+    app.image_avif_to_jpeg_compat.set(True)
+    compatible = build_compression_request(app).request
+    assert compatible.image_output_format == 'original'
+    assert compatible.avif_to_jpeg_compat is True
+    assert app.image_output_format.get() == 'avif'
+    assert compatible.video_config is None
+
+
+def test_build_video_config_maps_selected_codec_and_compatibility_to_h264() -> None:
+    app = DummyApp()
+    app.video_codec.set('libsvtav1')
+    av1_config = build_compression_request(app).request.video_config
+    assert av1_config is not None
+    assert av1_config.codec == 'libsvtav1'
+    assert av1_config.preset == '6'
+
+    app.video_av1_to_h264_compat.set(True)
+    compat_config = build_compression_request(app).request.video_config
+    assert compat_config is not None
+    assert compat_config.enabled
+    assert compat_config.codec == 'libx264'
+    assert compat_config.av1_to_h264_compat
+
+
+def test_video_compatibility_is_not_restored_when_video_is_disabled() -> None:
+    app = DummyApp()
+    app.video_enabled.set(False)
+    app.video_av1_to_h264_compat.set(True)
+    assert build_compression_request(app).request.video_config is None
+
+
 def test_build_compression_request_clamps_custom_gs_dpi() -> None:
     app = DummyApp()
     app.gs_preset.set('custom')
@@ -273,13 +325,10 @@ def test_build_video_config_is_none_when_disabled_and_request_carries_it() -> No
     assert build_compression_request(app).request.video_config is None
 
 
-def test_build_video_config_uses_compatibility_mode_even_when_normal_video_compression_is_disabled() -> None:
+def test_video_compatibility_is_not_requested_when_video_is_disabled() -> None:
     app = DummyApp()
     app.video_enabled.set(False)
     app.video_av1_to_h264_compat.set(True)
 
-    config = build_video_config_for_codec(app, 'libsvtav1')
-
-    assert config is not None
-    assert config.enabled and config.codec == 'libx264' and config.av1_to_h264_compat
-    assert build_compression_request(app).request.video_config == config
+    assert build_video_config_for_codec(app, 'libsvtav1') is None
+    assert build_compression_request(app).request.video_config is None

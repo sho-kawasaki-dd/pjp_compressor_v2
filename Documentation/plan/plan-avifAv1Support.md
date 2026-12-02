@@ -238,39 +238,39 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 ## フェーズ7: UI・CSV・翻訳文・配布・文書
 
 ### UI
-- [ ] 7-1. 画像の設定に「出力形式」を追加する（元の形式 / AVIF）。AVIF を選んだときだけ、次の設定を押せるようにする。
+- [x] 7-1. 画像の設定に「出力形式」を追加する（元の形式 / AVIF）。AVIF を選んだときだけ、次の設定を押せるようにする。
   - AVIF の品質スライダー
   - 速度
   - PNG も対象にするか
   - 対象: [ui_tkinter_view.py](../../frontend/ui_tkinter_view.py)、[ui_tkinter_state.py](../../frontend/ui_tkinter_state.py)、[ui_contracts.py](../../frontend/ui_contracts.py)、[ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py)
-- [ ] 7-2. 画像の設定にチェックボックス「AVIF を JPEG に変換（互換性優先・容量が増える場合あり）」を追加する。ON のときは画像の出力形式（AVIF出力）や PNG 圧縮設定をグレーアウトする。
+- [x] 7-2. 画像の設定にチェックボックス「AVIF を JPEG に変換（互換性優先・容量が増える場合あり）」を追加する。ON のときは画像の出力形式（AVIF出力）や PNG 圧縮設定をグレーアウトする。
   - 画像互換変換 ON 中も通常圧縮用の出力形式選択値は保持する。mapper は request の実効値だけ `original` に正規化し、backend は2-2の契約で実効値を検証する。OFF に戻したときは保持していた選択値を再び有効にする。
-- [ ] 7-3. 動画の設定で、固定表示のコーデック欄（`video_codec_label`）を、H.264 / AV1 を選べるコンボボックスに変える。コーデックに合わせて、品質の目安表示（CRF）とプリセットの選択肢を切り替える。
-- [ ] 7-4. 動画の設定にチェックボックス「AV1 動画を H.264 に変換（互換性優先・容量が増える場合あり）」を追加する。画像・動画の互換変換は別々に ON / OFF でき、いずれかの互換変換が ON のときは、非対象の通常圧縮設定（PDF 設定、互換変換 OFF 側のカテゴリ設定、AV1 出力コーデック選択など）をグレーアウトして「互換変換の対象ファイルのみ処理される」ことが分かるようにする。
+- [x] 7-3. 動画の設定で、固定表示のコーデック欄（`video_codec_label`）を、H.264 / AV1 を選べるコンボボックスに変える。コーデックに合わせて、品質の目安表示（CRF）とプリセットの選択肢を切り替える。
+- [x] 7-4. 動画の設定にチェックボックス「AV1 動画を H.264 に変換（互換性優先・容量が増える場合あり）」を追加する。画像・動画の互換変換は別々に ON / OFF でき、いずれかの互換変換が ON のときは、非対象の通常圧縮設定（PDF 設定、互換変換 OFF 側のカテゴリ設定、AV1 出力コーデック選択など）をグレーアウトして「互換変換の対象ファイルのみ処理される」ことが分かるようにする。
   - 動画有効設定が OFF の間は互換変換を選べないようにする。動画を無効化したときは互換変換も OFF にし、再度動画を有効化しても互換変換は自動で復元しない。
   - mapper は互換変換 ON のとき `video_config` を `None` にせず、`enabled=True` と `codec='libx264'` を含む設定を request に渡す。backend 契約は互換変換と `enabled=False` の組み合わせを拒否する。互換変換が OFF のときだけ、動画無効設定に応じて `video_config=None` とする。
   - 互換変換の ON → OFF、画像・動画両方の切替、動画コーデック切替、利用不可環境、保存設定の読み込みについて、表示・操作可否・request の実効値が一致することをテストする。能力不足で要求を実行できない場合は、通常圧縮へ黙って切り替えず理由を通知する。
-- [ ] 7-5. その環境で使えない機能は、押せないようにして理由をツールチップで示す。判定に使う項目は次のとおり。
+- [x] 7-5. その環境で使えない機能は、押せないようにして理由をツールチップで示す。判定に使う項目は次のとおり。
   - `avif_available`
   - `libsvtav1` が使えるか（`av1_encode_available`）
   - `av1_decode_available`
-- [ ] 7-6. コントローラーのジョブ開始ログ（[ui_tkinter_controller.py](../../frontend/ui_tkinter_controller.py)）に、出力形式と互換変換の設定を出す。
-- [ ] 7-7. 設定の保存と読み込みがあれば、新しい項目を加え、古い設定ファイルを読んだときは既定値を使う。
+- [x] 7-6. コントローラーのジョブ開始ログ（[ui_tkinter_controller.py](../../frontend/ui_tkinter_controller.py)）に、出力形式と互換変換の設定を出す。
+- [x] 7-7. 設定の保存と読み込みがあれば、新しい項目を加え、古い設定ファイルを読んだときは既定値を使う。
 
 ### CSV・ログ・翻訳文
-- [ ] 7-8. CSV の処理種別を追加する: `csv_action_avif`、`csv_action_compat_jpeg`、`csv_action_compat_h264`、`csv_action_image_kept_original`（画像 `no_gain` 用）、`csv_action_image_kept_retention`（画像 `retention` 用）、`csv_action_non_target_skip`。対象外コピーは既存の `csv_action_non_target_copy`、変換失敗時のコピーは `csv_action_fallback_copy` を使い分ける。
-- [ ] 7-9. 完了画面の集計には、互換変換で出力したファイルも処理件数（`processed_files`）と前後サイズ（`orig_total`・`out_total`）に含める。互換変換によって合計サイズが増えた場合（`saved < 0`）は、完了ステータスや統計サマリーで「削減」ではなく既存の `worker_size_delta_grown` と同様に「増加」と分かる表示にする。
-- [ ] 7-10. 追加したすべての文言を [ja.json](../../frontend/config_data/locales/ja.json) と [en.json](../../frontend/config_data/locales/en.json) の両方に入れる。
+- [x] 7-8. CSV の処理種別を追加する: `csv_action_avif`、`csv_action_compat_jpeg`、`csv_action_compat_h264`、`csv_action_image_kept_original`（画像 `no_gain` 用）、`csv_action_image_kept_retention`（画像 `retention` 用）、`csv_action_non_target_skip`。対象外コピーは既存の `csv_action_non_target_copy`、変換失敗時のコピーは `csv_action_fallback_copy` を使い分ける。
+- [x] 7-9. 完了画面の集計には、互換変換で出力したファイルも処理件数（`processed_files`）と前後サイズ（`orig_total`・`out_total`）に含める。互換変換によって合計サイズが増えた場合（`saved < 0`）は、完了ステータスや統計サマリーで「削減」ではなく既存の `worker_size_delta_grown` と同様に「増加」と分かる表示にする。
+- [x] 7-10. 追加したすべての文言を [ja.json](../../frontend/config_data/locales/ja.json) と [en.json](../../frontend/config_data/locales/en.json) の両方に入れる。
 
 ### 拡張子・配布
-- [ ] 7-11. [frontend/settings.py](../../frontend/settings.py) のお掃除用の拡張子リスト（`INPUT_DIR_CLEANUP_EXTENSIONS` と `OUTPUT_DIR_CLEANUP_EXTENSIONS`）に `.avif` を加える。
-- [ ] 7-12. PyInstaller で作った exe の中で、Pillow の AVIF の読み書きが動くことを確認する。必要なら [compressor_launcher_tkinter.spec](../../compressor_launcher_tkinter.spec) に hidden import やバイナリを追加する。手順は `.github/skills/plan-pyinstallerspecrecheck` に沿う。
-- [ ] 7-13. インストーラーとバージョン番号を更新する（[pyproject.toml](../../pyproject.toml)、[pjp_compressor.iss](../../pjp_compressor.iss)）。
+- [x] 7-11. [frontend/settings.py](../../frontend/settings.py) のお掃除用の拡張子リスト（`INPUT_DIR_CLEANUP_EXTENSIONS` と `OUTPUT_DIR_CLEANUP_EXTENSIONS`）に `.avif` を加える。
+- [ ] 7-12. PyInstaller で作った exe の中で、Pillow の AVIF の読み書きが動くことを確認する。必要なら [compressor_launcher_tkinter.spec](../../compressor_launcher_tkinter.spec) に hidden import やバイナリを追加する。手順は `.github/skills/plan-pyinstallerspecrecheck` に沿う。**未完了:** 既存の FFmpeg 配布物 integrity check が `vendor/ffmpeg-windows/licenses/NOTICE.txt` のマニフェスト SHA256 不一致で停止するため、exe のビルド・実行確認は未実施（検査は回避せず）。
+- [x] 7-13. インストーラーとバージョン番号を更新する（[pyproject.toml](../../pyproject.toml)、[pjp_compressor.iss](../../pjp_compressor.iss)）。
 
 ### 文書
-- [ ] 7-14. [README.md](../README.md) に、対応する形式と、互換変換で容量が増える場合があることを追記する。
-- [ ] 7-15. リリースノートを作る（`Documentation/release-notes-v2.8.0.md` など）。
-- [ ] 7-16. [flow_sequence_and_class_diagrams.md](../flow_sequence_and_class_diagrams.md) の画像・動画の処理の流れを更新する。
+- [x] 7-14. [README.md](../README.md) に、対応する形式と、互換変換で容量が増える場合があることを追記する。
+- [x] 7-15. リリースノートを作る（`Documentation/release-notes-v2.8.0.md` など）。
+- [x] 7-16. [flow_sequence_and_class_diagrams.md](../flow_sequence_and_class_diagrams.md) の画像・動画の処理の流れを更新する。
 
 ---
 
@@ -342,3 +342,4 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 | 2026-11-30 | 5-8 のSVT-AV1プリセット候補を 12 / 10 / 8 / 6 から 8 / 7 / 6 / 4 に変更（preset 10 以上の警告を避けるため）。確定は 8-5 の実測で行う |
 | 2026-12-02 | 2026-12-01 の明示承認に基づきフェーズ4-10を完了。AV1対応FFmpegと全ライセンス文をvendorへ反映し、候補マニフェスト・アプリfallback・凍結版・vendor ZIP の既定を切り替えた |
 | 2026-12-02 | フェーズ5を実装。コーデック別契約・能力検出・AV1エンコード/出力検証・品質変換を追加し、同梱FFmpegでAV1入出力を実行検証。動画エンコードは既存の低優先度実行を維持し、スレッド上限はリソース実測後に判断する |
+| 2026-12-02 | フェーズ7を実装し、UI・互換変換・CSV・翻訳・文書・v2.8.0更新を反映。対象テスト97件と翻訳テスト5件は成功。7-12の配布exe検証はFFmpeg NOTICE.txt のマニフェストハッシュ不一致で未完了のため保留 |

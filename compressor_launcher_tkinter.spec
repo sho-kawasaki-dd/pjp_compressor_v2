@@ -44,6 +44,7 @@ a = Analysis(
         'backend.core.pdf_utils',
         'backend.core.image_utils',
         'backend.core.worker_ops',
+        'PIL.AvifImagePlugin',
         'tkinterdnd2',
         *tkdnd_hiddenimports,
     ],

@@ -137,7 +137,7 @@ class App(
         self._update_resize_controls()
         self._update_zip_output_controls()
         self._refresh_video_engine_status()
-        self._update_video_controls()
+        self._update_conversion_controls()
 
         self.protocol("WM_DELETE_WINDOW", self.on_exit)
 

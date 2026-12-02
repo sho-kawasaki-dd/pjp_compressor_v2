@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox
 from backend.core.compressor_utils import cleanup_folder, count_target_files, human_readable
 from backend.core.video_utils import terminate_active_video_processes, tool_unavailable_reason
 from backend.contracts import JobControl, ProgressEvent, VideoCompressionConfig
+from backend.settings import VIDEO_PRESET_DEFAULT_BY_CODEC
 from backend.orchestrator.job_lock import OutputLockError, acquire_output_lock
 from backend.orchestrator.job_runner import run_compression_request
 from frontend.settings import INPUT_DIR_CLEANUP_EXTENSIONS, OUTPUT_DIR_CLEANUP_EXTENSIONS, SOUNDS_DIR
@@ -191,7 +192,9 @@ class TkUiControllerMixin:
         「どの値が今効いているか」を明示する。
         """
         host = self._controller_host()
-        enabled = host.resize_enabled.get()
+        compat_mode = host.image_avif_to_jpeg_compat.get() or host.video_av1_to_h264_compat.get()
+        resize_available = not compat_mode or host.image_avif_to_jpeg_compat.get()
+        enabled = host.resize_enabled.get() and resize_available
         mode = host.resize_mode.get()
         is_manual = enabled and mode == 'manual'
         is_long_edge = enabled and mode == 'long_edge'
@@ -202,6 +205,80 @@ class TkUiControllerMixin:
         self._set_widget_state(host.resize_mode_manual_rb, 'normal' if enabled else 'disabled')
         self._set_widget_state(host.resize_mode_long_rb, 'normal' if enabled else 'disabled')
         self._set_widget_state(host.long_edge_combo, 'normal' if is_long_edge else 'disabled')
+
+    def _update_conversion_controls(self) -> None:
+        """画像・動画の互換変換モードに応じ、通常圧縮設定を相互に制約する。"""
+        host = self._controller_host()
+        if not host.video_enabled.get() and host.video_av1_to_h264_compat.get():
+            host.video_av1_to_h264_compat.set(False)
+        image_compat = host.image_avif_to_jpeg_compat.get()
+        video_compat = host.video_av1_to_h264_compat.get()
+        compat_mode = image_compat or video_compat
+        report = host.capabilities
+
+        avif_supported = report.avif_available
+        output_values = [
+            t('image_output_format.original'),
+            *([t('image_output_format.avif')] if avif_supported else []),
+        ]
+        host.image_output_combo.configure(values=output_values)
+        self._set_widget_state(
+            host.image_output_combo,
+            'readonly' if not image_compat and not compat_mode else 'disabled',
+        )
+        self._apply_widget_tooltip(
+            host,
+            host.image_output_combo,
+            '' if avif_supported else t('capability_avif_unavailable'),
+        )
+
+        avif_output = host.image_output_format.get() == 'avif'
+        avif_controls_enabled = avif_supported and avif_output and not compat_mode
+        for widget in host._avif_widgets:
+            self._set_widget_state(widget, 'normal' if avif_controls_enabled else 'disabled')
+        self._set_widget_state(
+            host.image_compat_check,
+            'normal' if avif_supported else 'disabled',
+        )
+        self._apply_widget_tooltip(
+            host,
+            host.image_compat_check,
+            '' if avif_supported else t('capability_avif_unavailable'),
+        )
+
+        normal_image_enabled = not compat_mode
+        png_is_avif = avif_output and host.avif_include_png.get()
+        for widget in host._image_normal_widgets:
+            state = normal_image_enabled and not (png_is_avif and widget in (
+                host.png_quality_scale,
+                host.pngquant_check,
+                host.png_engine_note_label,
+            ))
+            if avif_output and widget is host.jpg_quality_scale:
+                state = False
+            self._set_widget_state(widget, 'normal' if state else 'disabled')
+
+        # Resize is meaningful to image compatibility conversion, but not to a video-only pass.
+        self._update_resize_controls()
+        self._update_pdf_controls()
+        if compat_mode:
+            pdf_widgets = [
+                host.native_rb, host.gs_rb,
+                *host._native_lossy_widgets, *host._native_lossless_widgets,
+                *host._native_png_quality_widgets, *host._gs_preset_widgets,
+                *host._gs_custom_dpi_widgets, *host._gs_lossless_widgets,
+                host.dpi_scale, host.jpeg_q_scale, host.pdf_png_q_scale,
+                host.gs_use_lossless_cb,
+            ]
+            for widget in pdf_widgets:
+                self._set_widget_state(widget, 'disabled')
+        self._update_video_controls()
+
+    @staticmethod
+    def _apply_widget_tooltip(host: TkUiControllerHostProtocol, widget: tk.Misc, text: str) -> None:
+        setter = getattr(host, '_set_widget_tooltip', None)
+        if setter is not None:
+            setter(widget, text)
 
     def _update_zip_output_controls(self) -> None:
         """ZIP 展開トグルに従って ZIP 出力トグルを同期する。
@@ -226,10 +303,16 @@ class TkUiControllerMixin:
             f"{t('capability_ffprobe_label')}{t(f'tool_source.{report.ffprobe_source}')}",
         ]
         text = t('video_engine_status', parts=', '.join(parts))
-        if not report.video_available:
-            reason = tool_unavailable_reason(report, VideoCompressionConfig(), get_current_language())
-            if reason:
-                text += ' ' + t('video_tool_unavailable', reason=reason)
+        compat = host.video_enabled.get() and host.video_av1_to_h264_compat.get()
+        codec = 'libx264' if compat else host.video_codec.get()
+        config = VideoCompressionConfig(
+            codec=codec,
+            preset=VIDEO_PRESET_DEFAULT_BY_CODEC[codec],
+            av1_to_h264_compat=compat,
+        )
+        reason = tool_unavailable_reason(report, config, get_current_language())
+        if reason:
+            text += ' ' + t('video_tool_unavailable', reason=reason)
         host.video_engine_status_var.set(text)
 
     def _update_video_controls(self) -> None:
@@ -238,27 +321,69 @@ class TkUiControllerMixin:
         ffmpeg / ffprobe が使えない環境では起動直後からセクション全体を無効化する。
         """
         host = self._controller_host()
+        if not host.video_enabled.get() and host.video_av1_to_h264_compat.get():
+            host.video_av1_to_h264_compat.set(False)
         report = host.capabilities
 
-        if not report.video_available:
+        video_enabled = host.video_enabled.get()
+        if not video_enabled and host.video_av1_to_h264_compat.get():
+            host.video_av1_to_h264_compat.set(False)
+        video_compat = host.video_av1_to_h264_compat.get()
+        compat_mode = host.image_avif_to_jpeg_compat.get() or video_compat
+        video_tools_available = report.ffprobe_available and (
+            report.h264_encode_available or report.av1_encode_available
+        )
+        if not video_tools_available:
             self._set_widget_state(host.video_enable_check, 'disabled')
             for widget in host._video_widgets:
                 self._set_widget_state(widget, 'disabled')
             for combo in host._video_combo_widgets:
                 self._set_widget_state(combo, 'disabled')
+            self._set_widget_state(host.video_compat_check, 'disabled')
+            self._apply_widget_tooltip(host, host.video_compat_check, t('capability_video_unavailable'))
             return
 
-        enabled = host.video_enabled.get()
         self._set_widget_state(host.video_enable_check, 'normal')
+        category_enabled = video_enabled and (not compat_mode or video_compat)
         for widget in host._video_widgets:
-            self._set_widget_state(widget, 'normal' if enabled else 'disabled')
+            self._set_widget_state(widget, 'normal' if category_enabled else 'disabled')
         for combo in host._video_combo_widgets:
+            enabled = video_enabled and (not compat_mode or video_compat)
+            if combo is host.video_codec_combo:
+                enabled = enabled and not video_compat
             self._set_widget_state(combo, 'readonly' if enabled else 'disabled')
+
+        compat_available = (
+            report.h264_encode_available
+            and report.av1_decode_available
+            and report.ffprobe_available
+        )
+        self._set_widget_state(
+            host.video_compat_check,
+            'normal' if video_enabled and compat_available else 'disabled',
+        )
+        if not report.h264_encode_available:
+            compat_reason = t('capability_h264_unavailable')
+        elif not report.av1_decode_available:
+            compat_reason = t('capability_av1_decode_unavailable')
+        else:
+            compat_reason = ''
+        self._apply_widget_tooltip(host, host.video_compat_check, compat_reason)
+        codec_reason = ''
+        if not report.av1_encode_available:
+            codec_reason = t('capability_av1_encode_unavailable')
+        elif not report.h264_encode_available:
+            codec_reason = t('capability_h264_unavailable')
+        self._apply_widget_tooltip(host, host.video_codec_combo, codec_reason)
+        host.video_av1_speed_note.pack_forget()
+        if category_enabled and host.video_codec.get() == 'libsvtav1' and not video_compat:
+            host.video_av1_speed_note.pack(fill='x', padx=5, pady=(0, 2))
+        effective_codec = 'libx264' if video_compat else host.video_codec.get()
         host.video_quality_value_label.config(
             text=t(
                 'video_quality_value',
                 quality=int(host.video_quality.get()),
-                crf=quality_to_crf(int(host.video_quality.get())),
+                crf=quality_to_crf(int(host.video_quality.get()), effective_codec),
             )
         )
 
@@ -436,17 +561,28 @@ class TkUiControllerMixin:
     def _update_stats_ui(self, orig_total: int, out_total: int, saved: int, saved_pct: float) -> None:
         """最終統計表示を画面へ反映する。"""
         host = self._controller_host()
-        host.stats_var.set(
-            t(
-                'stats_summary',
-                summary=(
-                    f'元合計={human_readable(orig_total)}, '
-                    f'出力合計={human_readable(out_total)}, '
-                    f'削減={human_readable(saved)} ({saved_pct:.1f}%)'
-                ),
+        if saved < 0:
+            summary = t(
+                'stats_growth',
+                orig=human_readable(orig_total),
+                out=human_readable(out_total),
+                increased=human_readable(abs(saved)),
+                rate=abs(saved_pct),
             )
+            status = t('status_completed_growth', rate=abs(saved_pct))
+        else:
+            summary = t(
+                'stats_reduction',
+                orig=human_readable(orig_total),
+                out=human_readable(out_total),
+                saved=human_readable(saved),
+                rate=saved_pct,
+            )
+            status = t('status_completed_reduction', rate=saved_pct)
+        host.stats_var.set(
+            t('stats_summary', summary=summary)
         )
-        host.status_var.set(t('status_completed_reduction', rate=saved_pct))
+        host.status_var.set(status)
 
     def update_stats(self, orig_total: int, out_total: int, saved: int, saved_pct: float) -> None:
         """統計更新をメインスレッドへ中継する。"""
@@ -601,6 +737,23 @@ class TkUiControllerMixin:
 
         result = build_compression_request(host)
         request = result.request
+        if (
+            (request.image_output_format == 'avif' or request.avif_to_jpeg_compat)
+            and not host.capabilities.avif_available
+        ):
+            host.status_var.set(t('status_failed_see_log'))
+            messagebox.showerror(t('dlg_error_title'), t('capability_avif_unavailable'))
+            return
+        video_config = request.video_config
+        if video_config is not None:
+            unavailable_reason = tool_unavailable_reason(host.capabilities, video_config, get_current_language())
+            if unavailable_reason:
+                host.status_var.set(t('status_failed_see_log'))
+                messagebox.showerror(
+                    t('dlg_error_title'),
+                    t('video_tool_unavailable', reason=unavailable_reason),
+                )
+                return
 
         self.log(t('log_compression_started', path=input_dir))
         self.log(t('log_output_location', path=output_dir))
@@ -652,6 +805,16 @@ class TkUiControllerMixin:
                 pngquant_source=t(f'tool_source.{host.capabilities.pngquant_source}'),
             )
         )
+        self.log(
+            t(
+                'log_image_output_settings',
+                output_format=t(f'image_output_format.{request.image_output_format}'),
+                avif_quality=request.avif_quality,
+                avif_speed=request.avif_speed,
+                avif_include_png=request.avif_include_png,
+                compat=request.avif_to_jpeg_compat,
+            )
+        )
         if host.resize_enabled.get():
             self.log(t('log_resize_settings', config=result.resize_config))
 
@@ -669,6 +832,7 @@ class TkUiControllerMixin:
                     preset=video_config.preset,
                     audio=video_config.audio_mode,
                     edge=edge,
+                    compat=video_config.av1_to_h264_compat,
                     ffmpeg=t(f'tool_source.{host.capabilities.ffmpeg_source}'),
                     ffprobe=t(f'tool_source.{host.capabilities.ffprobe_source}'),
                 )

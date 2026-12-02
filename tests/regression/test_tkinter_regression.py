@@ -38,6 +38,10 @@ VIDEO_CAPABILITIES = CapabilityReport(
     ffprobe_path='C:\\tools\\ffprobe.exe',
     ffprobe_source='system',
 )
+AV1_ONLY_VIDEO_CAPABILITIES = replace(
+    VIDEO_CAPABILITIES,
+    ffmpeg_encoders=frozenset({'libsvtav1', 'aac'}),
+)
 
 
 def wait_threads(app, timeout: float = 15.0) -> None:
@@ -311,6 +315,7 @@ def test_app_settings_tab_is_built_with_sound_toggles(tk_regression_app) -> None
             replace(VIDEO_CAPABILITIES, ffmpeg_encoders=frozenset({'libx264', 'aac'})),
             True, True, None, id='system-ffmpeg-without-hevc-encoder',
         ),
+        pytest.param(AV1_ONLY_VIDEO_CAPABILITIES, True, True, None, id='av1-only-encoder'),
         pytest.param(VIDEO_CAPABILITIES, True, False, None, id='video-disabled'),
         pytest.param(VIDEO_CAPABILITIES, True, True, None, id='video-enabled'),
     ],
@@ -350,10 +355,18 @@ def test_video_controls_and_tabs_at_startup(
     assert state['enable_disabled'] is not available
     assert state['quality_state'] == ('normal' if available and enabled else 'disabled')
     assert state['h265_widget_present'] is False
-    assert state['codec_label'] == 'H.264 (高互換)'
+    expected_codec = 'libsvtav1' if report.av1_encode_available and not report.h264_encode_available else 'libx264'
+    assert state['codec_label'] == expected_codec
+    expected_options = [
+        codec for codec, supported in (
+            ('libx264', report.h264_encode_available),
+            ('libsvtav1', report.av1_encode_available),
+        ) if supported
+    ]
+    assert state['codec_options'] == expected_options
     assert 'H.265' not in state['engine_status']
-    assert state['combos_readonly'] == [available and enabled] * 3
-    assert state['combos_disabled'] == [not (available and enabled)] * 3
+    assert state['combos_readonly'] == [available and enabled] * 4
+    assert state['combos_disabled'] == [not (available and enabled)] * 4
     if reason_key:
         assert translate('ja', reason_key) in state['engine_status']
     if report.ffmpeg_detection_error:
