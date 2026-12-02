@@ -110,7 +110,7 @@ def resolve_pngquant_executable() -> ExternalToolResolution:
 
 
 def resolve_ffmpeg_executable() -> ExternalToolResolution:
-    """承認済みx264-only版を system 優先で解決する。"""
+    """承認済みFFmpegを system 優先で解決する。"""
     return resolve_external_tool(
         system_candidates=('ffmpeg',),
         bundled_relative_candidates=('ffmpeg-windows/bin/ffmpeg.exe',),
@@ -118,7 +118,7 @@ def resolve_ffmpeg_executable() -> ExternalToolResolution:
 
 
 def resolve_ffprobe_executable() -> ExternalToolResolution:
-    """承認済みx264-only版を system 優先で解決する。"""
+    """承認済みFFprobeを system 優先で解決する。"""
     return resolve_external_tool(
         system_candidates=('ffprobe',),
         bundled_relative_candidates=('ffmpeg-windows/bin/ffprobe.exe',),

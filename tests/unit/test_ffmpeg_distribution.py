@@ -6,13 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from scripts.verify_ffmpeg_distribution import verify_ffmpeg_vendor
+from scripts.verify_ffmpeg_distribution import DEFAULT_MANIFEST_NAME, verify_ffmpeg_vendor
 
 
 pytestmark = pytest.mark.unit
 
 
-def _write_test_distribution(root: Path) -> dict[str, bytes]:
+def _write_test_distribution(
+    root: Path,
+    *,
+    manifest_name: str = DEFAULT_MANIFEST_NAME,
+) -> dict[str, bytes]:
     vendor_bin_dir = root / 'vendor' / 'ffmpeg-windows' / 'bin'
     vendor_bin_dir.mkdir(parents=True)
     license_dir = vendor_bin_dir.parent / 'licenses'
@@ -33,7 +37,7 @@ def _write_test_distribution(root: Path) -> dict[str, bytes]:
     for name, content in license_notices.items():
         (license_dir / name).write_bytes(content)
 
-    manifest_path = root / 'Documentation' / 'ffmpeg-x264-only-manifest.json'
+    manifest_path = root / 'Documentation' / manifest_name
     manifest_path.parent.mkdir(parents=True)
     manifest_path.write_text(
         json.dumps({
@@ -73,25 +77,22 @@ def test_verify_ffmpeg_vendor_rejects_hash_mismatch(tmp_path: Path) -> None:
 
 def test_verify_ffmpeg_vendor_rejects_unapproved_manifest(tmp_path: Path) -> None:
     _write_test_distribution(tmp_path)
-    current_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-only-manifest.json'
-    candidate_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-av1-candidate-manifest.json'
-    candidate_manifest.write_text(
-        current_manifest.read_text(encoding='utf-8').replace(
-            '"approved_for_redistribution"',
-            '"build_pending"',
-        ),
-        encoding='utf-8',
+    manifest = json.loads(
+        (tmp_path / 'Documentation' / DEFAULT_MANIFEST_NAME).read_text(encoding='utf-8')
     )
+    manifest['status'] = 'build_pending'
+    unapproved_manifest = tmp_path / 'Documentation' / 'unapproved-manifest.json'
+    unapproved_manifest.write_text(json.dumps(manifest), encoding='utf-8')
 
     with pytest.raises(ValueError, match='not approved'):
         verify_ffmpeg_vendor(
             tmp_path,
-            manifest_name='ffmpeg-x264-av1-candidate-manifest.json',
+            manifest_name='unapproved-manifest.json',
         )
 
 
 def test_verify_ffmpeg_vendor_accepts_manifest_specific_licenses(tmp_path: Path) -> None:
-    _write_test_distribution(tmp_path)
+    _write_test_distribution(tmp_path, manifest_name='ffmpeg-x264-only-manifest.json')
     current_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-only-manifest.json'
     manifest = json.loads(current_manifest.read_text(encoding='utf-8'))
     candidate_manifest = tmp_path / 'Documentation' / 'ffmpeg-x264-av1-candidate-manifest.json'

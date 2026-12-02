@@ -177,7 +177,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - 承認者: Kawasaki Sho
   - 対象範囲: Windows x86_64 向け FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 のビルド
   - 根拠: 監査記録および候補マニフェストの確認に基づく
-- [ ] 4-10. 承認を得たら、vendor のバイナリとライセンス文（SVT-AV1・dav1d・`NOTICE.txt`・`README.txt`）を差し替え、マニフェストの状態を `approved_for_redistribution` に更新し、`DEFAULT_MANIFEST_NAME` と [vendor_zip.ps1](../../vendor_zip.ps1) の既定マニフェストを切り替える。
+- [x] 4-10. 承認を得たら、vendor のバイナリとライセンス文（SVT-AV1・dav1d・`NOTICE.txt`・`README.txt`）を差し替え、マニフェストの状態を `approved_for_redistribution` に更新し、`DEFAULT_MANIFEST_NAME` と [vendor_zip.ps1](../../vendor_zip.ps1) の既定マニフェストを切り替える。（2026-12-02 完了。候補の全バイナリ・ソース・ライセンスのハッシュを照合。アプリfallback、凍結版、`vendor.zip` は承認済み候補マニフェストを既定で使用する。）
 
 ---
 
@@ -339,3 +339,4 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 | 2026-11-30 | フェーズ2を実装。Pillow AVIF 対応検出、AVIF 出力経路、既定設定・契約・元画像保持およびメタデータ検証を追加 |
 | 2026-11-30 | フェーズ4のビルド・検証（4-3・4-4・4-5・4-7）を完了。候補FFmpegを実ビルドしてマニフェストに固定し、全テスト463件成功。4-9（配布の再承認）と4-10（vendor差し替え）は承認待ち。SVT-AV1 は preset 10 以上で警告を出すため、5-8 のプリセット対応は要見直し |
 | 2026-11-30 | 5-8 のSVT-AV1プリセット候補を 12 / 10 / 8 / 6 から 8 / 7 / 6 / 4 に変更（preset 10 以上の警告を避けるため）。確定は 8-5 の実測で行う |
+| 2026-12-02 | 2026-12-01 の明示承認に基づきフェーズ4-10を完了。AV1対応FFmpegと全ライセンス文をvendorへ反映し、候補マニフェスト・アプリfallback・凍結版・vendor ZIP の既定を切り替えた |

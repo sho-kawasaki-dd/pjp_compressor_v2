@@ -6,7 +6,7 @@
     vendor フォルダーと出力先 ZIP を決定する。
 #>
 param(
-    [string]$FfmpegManifest = 'ffmpeg-x264-only-manifest.json'
+    [string]$FfmpegManifest = 'ffmpeg-x264-av1-candidate-manifest.json'
 )
 
 Set-StrictMode -Version Latest

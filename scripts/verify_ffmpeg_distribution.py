@@ -11,7 +11,7 @@ import sys
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MANIFEST_NAME = 'ffmpeg-x264-only-manifest.json'
+DEFAULT_MANIFEST_NAME = 'ffmpeg-x264-av1-candidate-manifest.json'
 VENDOR_BIN_DIR = Path('vendor') / 'ffmpeg-windows' / 'bin'
 EXPECTED_BINARIES = {'ffmpeg.exe', 'ffprobe.exe'}
 

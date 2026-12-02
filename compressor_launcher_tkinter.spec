@@ -11,7 +11,7 @@ tkdnd_datas = collect_data_files('tkinterdnd2')
 tkdnd_hiddenimports = collect_submodules('tkinterdnd2')
 project_root = Path.cwd()
 sys.path.insert(0, str(project_root))
-from scripts.verify_ffmpeg_distribution import verify_ffmpeg_vendor
+from scripts.verify_ffmpeg_distribution import DEFAULT_MANIFEST_NAME, verify_ffmpeg_vendor
 
 vendor_root = project_root / 'vendor'
 ffmpeg_vendor_root = vendor_root / 'ffmpeg-windows'
@@ -20,7 +20,7 @@ if ffmpeg_vendor_root.exists():
         project_root,
         manifest_name=os.environ.get(
             'PJP_FFMPEG_MANIFEST',
-            'ffmpeg-x264-only-manifest.json',
+            DEFAULT_MANIFEST_NAME,
         ),
     )
 vendor_datas = [

@@ -1,10 +1,16 @@
 {
   "manifest_version": 1,
   "created": "2026-11-30",
-  "status": "built_verified_awaiting_approval",
+  "status": "approved_for_redistribution",
+  "approval": {
+    "approved_on": "2026-12-01",
+    "approved_by": "Kawasaki Sho",
+    "scope": "The exact Windows x86_64 FFmpeg 9.0.2 build with x264, SVT-AV1 4.0.0, and dav1d 1.5.3 identified by this manifest.",
+    "basis": "Project redistribution approval after review of this manifest and the audit record; not legal advice or a warranty of third-party rights."
+  },
   "product": "pjp_compressor_v2",
   "artifact": {
-    "name": "FFmpeg x264 + SVT-AV1 + dav1d candidate",
+    "name": "FFmpeg x264 + SVT-AV1 + dav1d",
     "target": "Windows x86_64",
     "binaries": [
       {
@@ -143,8 +149,7 @@
     "details": "Verified 2026-11-30. App tests used the candidate binaries; stock FFmpeg only generated test inputs. HEVC inputs were copied unchanged with zero encoding calls. The one skip is a Tk runtime issue unrelated to FFmpeg."
   },
   "distribution_caveats": [
-    "This candidate is not approved for redistribution and must not replace the currently approved vendor binaries.",
-    "Do not change status to approved_for_redistribution until the user approval gate (plan 4-9) is complete.",
+    "Approval is limited to the exact binaries, sources, licenses, and build identified in this manifest.",
     "A release that distributes these binaries must make ffmpeg-source.tar.gz, x264-source.tar.gz, svt-av1-source.tar.gz and dav1d-source.tar.gz, the applicable notices, and the build information available alongside the installer.",
     "This project approval is not legal advice or a warranty that third-party license, patent, or other rights requirements have been independently adjudicated."
   ]
