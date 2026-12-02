@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import frontend.bootstrap as bootstrap
+import frontend.sound_utils as sound_utils
 
 
 pytestmark = pytest.mark.unit
@@ -51,7 +52,7 @@ def test_run_tkinter_app_skips_open_window_sound_when_disabled(monkeypatch: pyte
     app = DummyApp(False)
 
     monkeypatch.setattr(bootstrap, '_build_startup_splash', lambda _app: None)
-    monkeypatch.setattr(sys.modules['frontend.sound_utils'], 'play_sound', lambda sound_file: played.append(Path(sound_file)))
+    monkeypatch.setattr(sound_utils, 'play_sound', lambda sound_file: played.append(Path(sound_file)))
     monkeypatch.setitem(sys.modules, 'frontend.ui_tkinter', SimpleNamespace(App=lambda: app))
 
     exit_code = bootstrap.run_tkinter_app()
