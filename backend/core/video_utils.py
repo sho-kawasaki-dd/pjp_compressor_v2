@@ -762,20 +762,28 @@ def _verify_tracks(kind: str, src_tracks: tuple, out_tracks: tuple, mismatches: 
             mismatches.append(f'{kind}_default:{position}')
 
 
-def verify_output(src: MediaInfo, out: MediaInfo, plan: EncodePlan) -> tuple[list[str], list[str]]:
+def verify_output(
+    src: MediaInfo,
+    out: MediaInfo,
+    plan: EncodePlan,
+    expected_video_codec: Literal['h264', 'av1'] = 'h264',
+) -> tuple[list[str], list[str]]:
     """項目別の比較ルールで出力を検証する。`(違反項目, 追加 notes)` を返す。"""
     mismatches: list[str] = []
     notes: list[str] = []
 
     if out.video is None or out.video_count != 1:
         mismatches.append('video')
-    elif src.video is not None:
-        if out.video.rotation != 0:
-            mismatches.append('rotation')
-        src_o = _orientation(*src.video.display_size)
-        out_o = _orientation(*out.video.display_size)
-        if src_o * out_o < 0:  # 縦横が入れ替わった場合のみ違反（偶数丸めによる正方形化は許容）
-            mismatches.append('orientation')
+    else:
+        if (out.video.codec or '').casefold() != expected_video_codec:
+            mismatches.append('video_codec')
+        if src.video is not None:
+            if out.video.rotation != 0:
+                mismatches.append('rotation')
+            src_o = _orientation(*src.video.display_size)
+            out_o = _orientation(*out.video.display_size)
+            if src_o * out_o < 0:  # 縦横が入れ替わった場合のみ違反（偶数丸めによる正方形化は許容）
+                mismatches.append('orientation')
 
     if src.duration is not None:
         tolerance = max(DURATION_TOLERANCE_SECONDS, src.duration * DURATION_TOLERANCE_RATIO)
@@ -904,14 +912,18 @@ def tool_unavailable_reason(capabilities: CapabilityReport, config: VideoCompres
         return _t(log_language, 'video_ffmpeg_missing')
     if capabilities.ffmpeg_detection_error:
         return _t(log_language, 'video_ffmpeg_detect_failed', detail=capabilities.ffmpeg_detection_error)
-    if not capabilities.ffmpeg_available:
-        return _t(log_language, 'video_ffmpeg_no_h264')
+    required_codec = 'libx264' if config.av1_to_h264_compat else config.codec
+    if required_codec not in capabilities.ffmpeg_encoders:
+        if required_codec == 'libx264':
+            return _t(log_language, 'video_ffmpeg_no_h264')
+        return _t(log_language, 'video_codec_unavailable', codec=required_codec)
     if not capabilities.ffprobe_path:
         return _t(log_language, 'video_ffprobe_missing')
     if capabilities.ffprobe_detection_error:
         return _t(log_language, 'video_ffprobe_detect_failed', detail=capabilities.ffprobe_detection_error)
-    if config.codec not in capabilities.ffmpeg_encoders:
-        return _t(log_language, 'video_codec_unavailable', codec=config.codec)
+    if config.av1_to_h264_compat and not capabilities.av1_decode_available:
+        reason = _t(log_language, 'video_reason.av1_decoder_unavailable')
+        return _t(log_language, 'video_tool_unavailable', reason=reason)
     return None
 
 
@@ -984,7 +996,8 @@ def _compress(
     check_cancel()
 
     out_info = probe_media(ffprobe_path, temp_out, job_control, log_language)
-    mismatches, verify_notes = verify_output(info, out_info, plan)
+    expected_video_codec: Literal['h264', 'av1'] = 'av1' if config.codec == 'libsvtav1' else 'h264'
+    mismatches, verify_notes = verify_output(info, out_info, plan, expected_video_codec)
     if mismatches:
         return keep('retention', [f'validation_mismatch={",".join(mismatches)}'])
 

@@ -8,6 +8,7 @@ from frontend.ui_tkinter_mapper import (
     build_compression_request,
     build_resize_config,
     build_video_config,
+    build_video_config_for_codec,
     quality_to_crf,
     resolve_pdf_lossless_options,
     to_non_negative_int,
@@ -200,6 +201,14 @@ def test_quality_to_crf_boundaries(quality: int, expected: int) -> None:
     assert quality_to_crf(quality) == expected
 
 
+@pytest.mark.parametrize(
+    ('quality', 'expected'),
+    [(0, 63), (75, 35), (100, 0), (-10, 63), (110, 0)],
+)
+def test_quality_to_crf_supports_svt_av1(quality: int, expected: int) -> None:
+    assert quality_to_crf(quality, 'libsvtav1') == expected
+
+
 def test_build_video_config_defaults_to_copy_audio_and_auto_bitrate() -> None:
     config = build_video_config(DummyApp())
 
@@ -225,6 +234,22 @@ def test_build_video_config_uses_h264_and_normalizes_edge() -> None:
 
     app.video_max_long_edge.set('abc')
     assert build_video_config(app).max_long_edge == 0  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ('ui_preset', 'expected'),
+    [('ultrafast', '8'), ('fast', '7'), ('medium', '6'), ('slow', '4')],
+)
+def test_build_video_config_maps_ui_presets_to_svt_av1(
+    ui_preset: str, expected: str,
+) -> None:
+    app = DummyApp()
+    app.video_preset.set(ui_preset)
+
+    config = build_video_config_for_codec(app, 'libsvtav1')
+
+    assert config is not None
+    assert (config.codec, config.crf, config.preset) == ('libsvtav1', 35, expected)
 
 
 def test_build_video_config_falls_back_for_display_labels_and_unknown_values() -> None:

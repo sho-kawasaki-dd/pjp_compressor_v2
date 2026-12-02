@@ -95,6 +95,7 @@ ENCODERS_OUTPUT = """Encoders:
  V..... = Video
  ------
  V....D libx264              libx264 H.264 / AVC (codec h264)
+ V....D libsvtav1            SVT-AV1 (codec av1)
  V....D libx265              libx265 H.265 / HEVC (codec hevc)
  A....D aac                  AAC (Advanced Audio Coding)
  A....D libmp3lame           libmp3lame MP3
@@ -139,7 +140,8 @@ def test_detect_ffmpeg_collects_encoders_and_decoders_and_caches(monkeypatch: py
     first = capabilities.detect_capabilities()
     second = capabilities.detect_capabilities()
 
-    assert first.ffmpeg_encoders == frozenset({'libx264', 'aac'})
+    assert first.ffmpeg_encoders == frozenset({'libx264', 'libsvtav1', 'aac'})
+    assert first.h264_encode_available and first.av1_encode_available
     assert first.ffmpeg_available and first.ffprobe_available and first.video_available
     assert first.ffmpeg_source == 'system' and first.ffprobe_source == 'system'
     assert first.av1_decode_available is True
@@ -322,12 +324,12 @@ def test_clearing_video_tool_cache_rechecks_both_tools(monkeypatch: pytest.Monke
 
     calls = _patch_tools(monkeypatch, run)
     first = capabilities.detect_capabilities()
-    assert first.ffmpeg_encoders == frozenset({'libx264', 'aac'})
+    assert first.ffmpeg_encoders == frozenset({'libx264', 'libsvtav1', 'aac'})
     assert first.av1_decode_available
     encoder_output = ' V....D libx264 libx264 H.264\n'
     decoder_output = ' V....D av1 builtin\n'
     cached = capabilities.detect_capabilities()
-    assert cached.ffmpeg_encoders == frozenset({'libx264', 'aac'})
+    assert cached.ffmpeg_encoders == frozenset({'libx264', 'libsvtav1', 'aac'})
     assert cached.av1_decode_available
     assert len(calls) == 3
 

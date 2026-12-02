@@ -183,31 +183,32 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ5: AV1 出力（libsvtav1）
 
-- [ ] 5-1. [backend/settings.py](../../backend/settings.py) のコーデック関連の定数を、コーデックごとに分ける。
+- [x] 5-1. [backend/settings.py](../../backend/settings.py) のコーデック関連の定数を、コーデックごとに分ける。
   - `VIDEO_ALLOWED_CODECS = {'libx264', 'libsvtav1'}`
   - CRF の範囲: `VIDEO_CRF_RANGE_BY_CODEC`（x264 は 0〜51、SVT-AV1 は 0〜63）
   - プリセット: `VIDEO_ALLOWED_PRESETS_BY_CODEC`（SVT-AV1 は数値の `'0'`〜`'13'`）
   - 既定の CRF: `VIDEO_CRF_DEFAULT_BY_CODEC`（SVT-AV1 の候補は 35）
-- [ ] 5-2. [contracts.py](../../backend/contracts.py) の `VideoCompressionConfig` で、`codec` の型（`Literal`）を広げ、コーデックごとの範囲で検証する。あわせて `av1_to_h264_compat=True` のときは `codec == 'libx264'` でなければならないことを `__post_init__()` で検証する。
-- [ ] 5-3. [capabilities.py](../../backend/capabilities.py) で、確認するエンコーダーに `libsvtav1` を加える（`_TRACKED_ENCODERS`）。`CapabilityReport` にコーデック別の利用可否（`h264_encode_available`、`av1_encode_available`）を追加し、動画が使えるかの判定（`tool_unavailable_reason()`）は `libx264` 固定ではなく、選んだコーデック（互換変換時は `libx264` と `av1_decode_available`）が使えるかで決める。
-- [ ] 5-4. [video_utils.py](../../backend/core/video_utils.py) の `build_ffmpeg_command()` で、コーデックに応じて引数を組み立てる。
+- [x] 5-2. [contracts.py](../../backend/contracts.py) の `VideoCompressionConfig` で、`codec` の型（`Literal`）を広げ、コーデックごとの範囲で検証する。あわせて `av1_to_h264_compat=True` のときは `codec == 'libx264'` でなければならないことを `__post_init__()` で検証する。
+- [x] 5-3. [capabilities.py](../../backend/capabilities.py) で、確認するエンコーダーに `libsvtav1` を加える（`_TRACKED_ENCODERS`）。`CapabilityReport` にコーデック別の利用可否（`h264_encode_available`、`av1_encode_available`）を追加し、動画が使えるかの判定（`tool_unavailable_reason()`）は `libx264` 固定ではなく、選んだコーデック（互換変換時は `libx264` と `av1_decode_available`）が使えるかで決める。
+- [x] 5-4. [video_utils.py](../../backend/core/video_utils.py) の `build_ffmpeg_command()` で、コーデックに応じて引数を組み立てる。
   - SVT-AV1: `-c:v libsvtav1 -crf N -preset P -pix_fmt yuv420p`
   - 必要なら `-svtav1-params` で、キーフレームの間隔などを調整する。
   - 出力形式は MP4（`av01`）。`+faststart` は今までどおり付ける。
-- [ ] 5-5. `verify_output()` に、映像コーデックが想定どおりか（`h264` / `av1`）の確認を追加する。違っていたら `video_codec` を違反として記録する。
-- [ ] 5-6. 入力が AV1 で、出力も AV1 の場合は、通常の圧縮として扱い、元より小さくなければ元ファイルを残す。デコードにはフェーズ4で入れる dav1d を使う。
-- [ ] 5-7. SVT-AV1 が使うスレッド数を調べる。動画は1本ずつ処理するが、画像やPDFの並列処理と同時に走ると CPU を奪い合う。必要ならスレッド数の上限（`-svtav1-params lp=N`）や、低優先度での実行（`low_priority`）を設定する。
-- [ ] 5-8. [ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py) の `quality_to_crf()` を、コーデックごとに計算するように拡張する。UI のプリセット名（`ultrafast` / `fast` / `medium` / `slow`）は、SVT-AV1 の数値に変換する（候補: 8 / 7 / 6 / 4。確定は 8-5 の実測で行う）。
+- [x] 5-5. `verify_output()` に、映像コーデックが想定どおりか（`h264` / `av1`）の確認を追加する。違っていたら `video_codec` を違反として記録する。
+- [x] 5-6. 入力が AV1 で、出力も AV1 の場合は、通常の圧縮として扱い、元より小さくなければ元ファイルを残す。デコードにはフェーズ4で入れる dav1d を使う。
+- [x] 5-7. SVT-AV1 が使うスレッド数を調べる。動画は1本ずつ処理するが、画像やPDFの並列処理と同時に走ると CPU を奪い合う。必要ならスレッド数の上限（`-svtav1-params lp=N`）や、低優先度での実行（`low_priority`）を設定する。
+  - `_run_ffmpeg()` は既に `low_priority=True` で動画エンコードを起動するため、SVT-AV1 専用のスレッド上限は追加しない。CPU・メモリの実測は 8-11 で行い、必要ならそこで制限を再検討する。
+- [x] 5-8. [ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py) の `quality_to_crf()` を、コーデックごとに計算するように拡張する。UI のプリセット名（`ultrafast` / `fast` / `medium` / `slow`）は、SVT-AV1 の数値に変換する（候補: 8 / 7 / 6 / 4。確定は 8-5 の実測で行う）。
   - SVT-AV1 4.0.0 は preset 10 以上で「自動化ツール向けで、目視用途では画質劣化が出ることがある」という警告を出す（2026-11-30 に候補ビルドで確認）。そのため候補の上限は、警告が出ない 8 とする。
   - 数値が小さいほど遅く高圧縮になる。x264 の `ultrafast` ほど極端に速くはならないため、AV1 選択時は処理時間が長くなることを UI で示す（7-3 と合わせる）。
   - `slow`（4）は特に遅い。5-7 のスレッド数制限・低優先度実行と合わせて処理時間を確認する。
-- [ ] 5-9. テストを追加する: コーデックごとの検証、組み立てた ffmpeg コマンド、映像コーデックの確認、品質から CRF への変換、外部ツールが必要な AV1 の実エンコード。
+- [x] 5-9. テストを追加する: コーデックごとの検証、組み立てた ffmpeg コマンド、映像コーデックの確認、品質から CRF への変換、外部ツールが必要な AV1 の実エンコード。
 
 ---
 
 ## フェーズ6: 互換変換 AV1 → MP4（H.264）
 
-- [ ] 6-1. `VideoCompressionConfig` に `av1_to_h264_compat: bool` を追加する。既定は False。エンコードには既存の x264 の CRF とプリセットを使う（`av1_to_h264_compat=True` のときは `codec == 'libx264'` であることを契約で保証する）。
+- [ ] 6-1. `VideoCompressionConfig` に `av1_to_h264_compat: bool` を追加する。既定は False。エンコードには既存の x264 の CRF とプリセットを使う（`av1_to_h264_compat=True` のときは `codec == 'libx264'` であることを契約で保証する）。互換フラグとコーデック排他の契約検証は 5-2 で先行実装済み。6-1 では request の mapper 接続と有効状態の検証を行う。
 - [ ] 6-2. [video_utils.py](../../backend/core/video_utils.py) の `_compress()` で、主映像（`info.video`）のコーデックと設定に応じて次のとおり処理する。
   - ffprobe の解析後、互換変換モードの対象外判定を最初に行い、その後に対象ファイルの HEVC・AV1 デコード不可・保持条件を判定する。主映像が AV1 でない動画（主映像なしを含む）は、HEVC を含む場合や副映像だけが AV1 の場合も対象外として返す。ffprobe の起動・解析失敗は対象外と決めつけず、明示的な失敗として返す。
 
@@ -340,3 +341,4 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 | 2026-11-30 | フェーズ4のビルド・検証（4-3・4-4・4-5・4-7）を完了。候補FFmpegを実ビルドしてマニフェストに固定し、全テスト463件成功。4-9（配布の再承認）と4-10（vendor差し替え）は承認待ち。SVT-AV1 は preset 10 以上で警告を出すため、5-8 のプリセット対応は要見直し |
 | 2026-11-30 | 5-8 のSVT-AV1プリセット候補を 12 / 10 / 8 / 6 から 8 / 7 / 6 / 4 に変更（preset 10 以上の警告を避けるため）。確定は 8-5 の実測で行う |
 | 2026-12-02 | 2026-12-01 の明示承認に基づきフェーズ4-10を完了。AV1対応FFmpegと全ライセンス文をvendorへ反映し、候補マニフェスト・アプリfallback・凍結版・vendor ZIP の既定を切り替えた |
+| 2026-12-02 | フェーズ5を実装。コーデック別契約・能力検出・AV1エンコード/出力検証・品質変換を追加し、同梱FFmpegでAV1入出力を実行検証。動画エンコードは既存の低優先度実行を維持し、スレッド上限はリソース実測後に判断する |

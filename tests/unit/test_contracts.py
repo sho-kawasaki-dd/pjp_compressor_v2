@@ -56,6 +56,9 @@ def test_video_config_defaults_and_validation() -> None:
     assert (config.codec, config.crf, config.preset, config.audio_mode) == ('libx264', 24, 'medium', 'copy')
     assert config.audio_bitrate is None and config.max_long_edge == 0
     assert VideoCompressionConfig.from_mapping({'codec': 'libx264', 'crf': 30, 'audio_bitrate': '192k'}).crf == 30
+    assert VideoCompressionConfig(av1_to_h264_compat=True).codec == 'libx264'
+    av1_config = VideoCompressionConfig(codec='libsvtav1', crf=35, preset='6')
+    assert (av1_config.codec, av1_config.crf, av1_config.preset) == ('libsvtav1', 35, '6')
 
 
 @pytest.mark.parametrize(
@@ -65,9 +68,13 @@ def test_video_config_defaults_and_validation() -> None:
         {'codec': 'libx265'},
         {'crf': 52},
         {'crf': -1},
+        {'codec': 'libsvtav1', 'crf': 64, 'preset': '6'},
+        {'codec': 'libsvtav1', 'preset': 'medium'},
         {'crf': '24'},
         {'crf': True},
         {'preset': 'turbo'},
+        {'codec': 'libsvtav1', 'av1_to_h264_compat': True, 'preset': '6'},
+        {'av1_to_h264_compat': 1},
         {'audio_mode': 'opus'},
         {'audio_bitrate': '128'},
         {'audio_bitrate': 'fast'},
@@ -109,6 +116,11 @@ def test_capability_report_video_properties() -> None:
 
     no_x264 = CapabilityReport(**base, ffmpeg_path='ffmpeg', ffmpeg_encoders=frozenset({'libx265'}), ffprobe_path='ffprobe')
     assert not no_x264.ffmpeg_available
+    av1_only = CapabilityReport(
+        **base, ffmpeg_path='ffmpeg', ffmpeg_encoders=frozenset({'libsvtav1'}), ffprobe_path='ffprobe',
+    )
+    assert av1_only.av1_encode_available and not av1_only.h264_encode_available
+    assert not av1_only.video_available
 
 
 def test_progress_event_video_phase_defaults_to_none() -> None:

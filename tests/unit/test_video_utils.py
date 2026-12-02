@@ -30,7 +30,7 @@ from shared.locale_catalog import translate
 
 pytestmark = pytest.mark.unit
 
-ALL_ENCODERS = frozenset({'libx264', 'aac'})
+ALL_ENCODERS = frozenset({'libx264', 'libsvtav1', 'aac'})
 
 
 def make_caps(encoders: frozenset[str] = ALL_ENCODERS, **overrides: Any) -> CapabilityReport:
@@ -430,6 +430,17 @@ def test_build_ffmpeg_command_contains_required_arguments_in_order() -> None:
     assert '-tag:v' not in cmd
 
 
+def test_build_ffmpeg_command_supports_svt_av1_encoder() -> None:
+    config = VideoCompressionConfig(codec='libsvtav1', crf=35, preset='6')
+    cmd = build(config, make_info(), EncodePlan(audio=()))
+
+    assert cmd[cmd.index('-c:v') + 1] == 'libsvtav1'
+    assert cmd[cmd.index('-crf') + 1] == '35'
+    assert cmd[cmd.index('-preset') + 1] == '6'
+    assert cmd[cmd.index('-pix_fmt') + 1] == 'yuv420p'
+    assert cmd[cmd.index('-movflags') + 1] == '+faststart+use_metadata_tags'
+
+
 def test_build_ffmpeg_command_sets_stream_metadata_explicitly() -> None:
     info = make_info(
         audio=(make_audio(language='ja', title='Main', default=False), make_audio(2, language=None, default=True)),
@@ -548,6 +559,33 @@ def test_verify_output_accepts_equivalent_output_with_normalization() -> None:
     mismatches, _ = verify(src, out)
 
     assert mismatches == []
+
+
+def test_verify_output_checks_expected_video_codec() -> None:
+    src = make_info()
+    av1_out = dataclasses.replace(src, video=make_video(codec='av1'))
+    h264_out = dataclasses.replace(src, video=make_video(codec='h264'))
+    plan = EncodePlan(audio=(AudioPlanItem('aac', 'copy'),))
+
+    assert video_utils.verify_output(src, av1_out, plan, 'av1')[0] == []
+    assert video_utils.verify_output(src, h264_out, plan, 'av1')[0] == ['video_codec']
+    wrong_codec_and_rotation = dataclasses.replace(h264_out, video=make_video(codec='h264', rotation=90))
+    assert video_utils.verify_output(src, wrong_codec_and_rotation, plan, 'av1')[0] == [
+        'video_codec', 'rotation', 'orientation',
+    ]
+
+
+def test_tool_unavailable_reason_uses_selected_video_codec() -> None:
+    av1_config = VideoCompressionConfig(codec='libsvtav1', crf=35, preset='6')
+
+    assert video_utils.tool_unavailable_reason(make_caps(frozenset({'libsvtav1', 'aac'})), av1_config, 'en') is None
+    assert video_utils.tool_unavailable_reason(make_caps(frozenset({'libx264', 'aac'})), av1_config, 'en')
+
+    compat_config = VideoCompressionConfig(av1_to_h264_compat=True)
+    decoder_missing = make_caps(frozenset({'libx264', 'aac'}), av1_decode_available=False)
+    assert video_utils.tool_unavailable_reason(decoder_missing, compat_config, 'en')
+    decoder_available = make_caps(frozenset({'libx264', 'aac'}), av1_decode_available=True)
+    assert video_utils.tool_unavailable_reason(decoder_available, compat_config, 'en') is None
 
 
 @pytest.mark.parametrize(

@@ -16,9 +16,10 @@ from typing import Any, Callable, Literal, Mapping
 from .settings import (
     VIDEO_ALLOWED_AUDIO_MODES,
     VIDEO_ALLOWED_CODECS,
-    VIDEO_ALLOWED_PRESETS,
+    VIDEO_ALLOWED_PRESETS_BY_CODEC,
     VIDEO_CRF_DEFAULT,
-    VIDEO_CRF_RANGE,
+    VIDEO_CRF_RANGE_BY_CODEC,
+    VIDEO_PRESET_DEFAULT,
     IMAGE_OUTPUT_FORMAT_DEFAULT,
     AVIF_QUALITY_DEFAULT,
     AVIF_SPEED_DEFAULT,
@@ -95,25 +96,30 @@ class VideoCompressionConfig:
     """動画圧縮設定。backend は CRF のみを正とし、UI の品質値は保持しない。"""
 
     enabled: bool = True
-    codec: Literal['libx264'] = 'libx264'
+    codec: Literal['libx264', 'libsvtav1'] = 'libx264'
     crf: int = VIDEO_CRF_DEFAULT
-    preset: str = 'medium'
+    preset: str = VIDEO_PRESET_DEFAULT
     audio_mode: Literal['aac', 'copy', 'none'] = 'copy'
     audio_bitrate: str | None = None
     max_long_edge: int = 0
+    av1_to_h264_compat: bool = False
 
     def __post_init__(self) -> None:
         """Literal は実行時に検証されないため、backend の入口で値を検証する。"""
         if not isinstance(self.enabled, bool):
             raise ValueError(f'enabled must be bool: {self.enabled!r}')
+        if not isinstance(self.av1_to_h264_compat, bool):
+            raise ValueError(f'av1_to_h264_compat must be bool: {self.av1_to_h264_compat!r}')
         if self.codec not in VIDEO_ALLOWED_CODECS:
             raise ValueError(f'unsupported video codec: {self.codec!r}')
+        if self.av1_to_h264_compat and self.codec != 'libx264':
+            raise ValueError('codec must be libx264 in AV1-to-H.264 compatibility mode')
         if isinstance(self.crf, bool) or not isinstance(self.crf, int):
             raise ValueError(f'crf must be int: {self.crf!r}')
-        crf_min, crf_max = VIDEO_CRF_RANGE
+        crf_min, crf_max = VIDEO_CRF_RANGE_BY_CODEC[self.codec]
         if not crf_min <= self.crf <= crf_max:
             raise ValueError(f'crf must be within {crf_min}-{crf_max}: {self.crf}')
-        if self.preset not in VIDEO_ALLOWED_PRESETS:
+        if not isinstance(self.preset, str) or self.preset not in VIDEO_ALLOWED_PRESETS_BY_CODEC[self.codec]:
             raise ValueError(f'unsupported video preset: {self.preset!r}')
         if self.audio_mode not in VIDEO_ALLOWED_AUDIO_MODES:
             raise ValueError(f'unsupported audio mode: {self.audio_mode!r}')
@@ -201,7 +207,17 @@ class CapabilityReport:
     @property
     def ffmpeg_available(self) -> bool:
         """ffmpeg が起動でき、H.264 エンコーダを持つかを返す。"""
+        return self.h264_encode_available
+
+    @property
+    def h264_encode_available(self) -> bool:
+        """ffmpeg の libx264 エンコーダが利用できるかを返す。"""
         return bool(self.ffmpeg_path) and not self.ffmpeg_detection_error and 'libx264' in self.ffmpeg_encoders
+
+    @property
+    def av1_encode_available(self) -> bool:
+        """ffmpeg の libsvtav1 エンコーダが利用できるかを返す。"""
+        return bool(self.ffmpeg_path) and not self.ffmpeg_detection_error and 'libsvtav1' in self.ffmpeg_encoders
 
     @property
     def ffprobe_available(self) -> bool:
@@ -211,7 +227,7 @@ class CapabilityReport:
     @property
     def video_available(self) -> bool:
         """動画圧縮に必要な ffmpeg / ffprobe が揃っているかを返す。"""
-        return self.ffmpeg_available and self.ffprobe_available
+        return self.h264_encode_available and self.ffprobe_available
 
     @property
     def native_pdf_available(self) -> bool:

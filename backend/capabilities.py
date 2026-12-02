@@ -27,7 +27,7 @@ from shared.runtime_paths import (
 )
 
 TOOL_PROBE_TIMEOUT_SECONDS = 10
-_TRACKED_ENCODERS = ('libx264', 'aac')
+_TRACKED_ENCODERS = ('libx264', 'libsvtav1', 'aac')
 _TRACKED_DECODERS = ('libdav1d', 'libaom-av1')
 _ERROR_DETAIL_MAX_LENGTH = 240
 
