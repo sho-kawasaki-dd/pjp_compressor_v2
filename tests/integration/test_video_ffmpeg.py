@@ -53,14 +53,18 @@ def bundled_caps(monkeypatch: pytest.MonkeyPatch):
         capabilities, 'resolve_ffprobe_executable', lambda: ExternalToolResolution(str(ffprobe), 'bundled'),
     )
 
-    report = capabilities.detect_capabilities()
+    capabilities.clear_video_tool_cache()
+    try:
+        report = capabilities.detect_capabilities()
 
-    assert report.ffmpeg_source == report.ffprobe_source == 'bundled'
-    assert report.video_available, tool_unavailable_reason(report, VideoCompressionConfig(), 'en')
-    assert report.ffmpeg_decoder_detection_error is None
-    assert report.av1_decode_available is True
-    assert report.av1_encode_available is True
-    return report
+        assert report.ffmpeg_source == report.ffprobe_source == 'bundled'
+        assert report.video_available, tool_unavailable_reason(report, VideoCompressionConfig(), 'en')
+        assert report.ffmpeg_decoder_detection_error is None
+        assert report.av1_decode_available is True
+        assert report.av1_encode_available is True
+        yield report
+    finally:
+        capabilities.clear_video_tool_cache()
 
 
 def _require_encoder(caps, name: str) -> None:
@@ -108,6 +112,35 @@ def _make_av1_sample(caps, tmp_path: Path, out: Path) -> Path:
     ))
     _ffmpeg(caps, '-i', str(ivf), '-map', '0:v:0', '-c:v', 'copy', str(out))
     return out
+
+
+def _make_10bit_av1_sample(caps, tmp_path: Path) -> Path:
+    _require_encoder(caps, 'libsvtav1')
+    out = tmp_path / '10bit-av1.mkv'
+    _ffmpeg(
+        caps,
+        '-f', 'lavfi', '-i', 'testsrc2=size=256x64:rate=1:duration=1',
+        '-vf', 'format=yuv420p10le',
+        '-c:v', 'libsvtav1', '-crf', '50', '-preset', '8', '-pix_fmt', 'yuv420p10le',
+        '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
+        str(out),
+    )
+    return out
+
+
+def _decode_8bit_frame(caps, src: Path, dither: str) -> bytes:
+    completed = subprocess.run(
+        [
+            caps.ffmpeg_path, '-hide_banner', '-loglevel', 'error', '-i', str(src),
+            '-map', '0:v:0', '-vf',
+            f'scale=w=trunc(iw/2)*2:h=trunc(ih/2)*2:sws_dither={dither},format=yuv420p',
+            '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', 'pipe:1',
+        ],
+        check=True,
+        capture_output=True,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+    )
+    return completed.stdout
 
 
 def _probe(caps, path: Path) -> dict:
@@ -548,6 +581,53 @@ def test_svt_av1_recompresses_av1_input_to_av1_mp4(caps, tmp_path: Path) -> None
     assert out_info.video.pix_fmt == 'yuv420p'
     assert output_stream['codec_tag_string'] == 'av01'
     assert video_utils.verify_output(info, out_info, plan, 'av1')[0] == []
+
+
+def test_10bit_av1_compat_conversion_outputs_dithered_bt709_h264(caps, bundled_caps, tmp_path: Path) -> None:
+    src = _make_10bit_av1_sample(caps, tmp_path)
+    caps = bundled_caps
+    src_info = video_utils.probe_media(caps.ffprobe_path, src, JobControl(), 'en')
+    assert src_info.video is not None
+    assert src_info.video.codec == 'av1' and src_info.video.bit_depth == 10
+    assert all(value in {'bt709', None} for value in (
+        src_info.video.color_primaries, src_info.video.color_transfer, src_info.video.color_space,
+    ))
+
+    dithered = _decode_8bit_frame(caps, src, 'ed')
+    undithered = _decode_8bit_frame(caps, src, 'none')
+    assert dithered != undithered
+
+    result, out_dir, _ = _run(
+        caps, src, tmp_path,
+        config=VideoCompressionConfig(av1_to_h264_compat=True, max_long_edge=128),
+    )
+
+    assert result.ok and not result.kept_original, (result.message, result.notes)
+    assert {'compat_conversion', 'bit_depth_reduced=10->8'} <= set(result.notes)
+    output = video_utils.probe_media(caps.ffprobe_path, out_dir / '10bit-av1.mp4', JobControl(), 'en')
+    assert output.video is not None
+    assert output.video.codec == 'h264' and output.video.pix_fmt == 'yuv420p'
+    assert output.video.display_size == (128, 32)
+    assert (output.video.color_primaries, output.video.color_transfer, output.video.color_space) == (
+        'bt709', 'bt709', 'bt709',
+    )
+
+
+def test_h264_is_non_target_in_av1_compatibility_mode(caps, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src = _make_sample(caps, tmp_path)
+    monkeypatch.setattr(
+        video_utils, '_run_ffmpeg',
+        lambda *_args, **_kwargs: pytest.fail('compatibility mode must not encode a non-AV1 primary stream'),
+    )
+
+    result, out_dir, _ = _run(
+        caps, src, tmp_path,
+        config=VideoCompressionConfig(av1_to_h264_compat=True),
+    )
+
+    assert result.is_non_target and not result.ok and not result.kept_original
+    assert result.final_outpath is None
+    assert not (out_dir / src.name).exists() and not (out_dir / f'{src.stem}.mp4').exists()
 
 
 @pytest.mark.parametrize(

@@ -51,6 +51,7 @@ class CompressionRequestAppProtocol(Protocol):
     play_cleanup_sound: tk.BooleanVar
     ui_language: tk.StringVar
     video_enabled: tk.BooleanVar
+    video_av1_to_h264_compat: tk.BooleanVar
     video_quality: tk.IntVar
     video_preset: tk.StringVar
     video_audio_mode: tk.StringVar

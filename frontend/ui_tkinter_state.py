@@ -81,6 +81,7 @@ class TkUiStateMixin:
 
         # 動画圧縮設定。品質は UI 専用の 0〜100 で、CRF への変換は mapper が行う。
         self.video_enabled: tk.BooleanVar = tk.BooleanVar(value=VIDEO_ENABLED_DEFAULT)
+        self.video_av1_to_h264_compat: tk.BooleanVar = tk.BooleanVar(value=False)
         self.video_quality: tk.IntVar = tk.IntVar(value=VIDEO_QUALITY_DEFAULT)
         self.video_preset: tk.StringVar = tk.StringVar(value=VIDEO_PRESET_DEFAULT)
         self.video_audio_mode: tk.StringVar = tk.StringVar(value=VIDEO_AUDIO_MODE_DEFAULT)

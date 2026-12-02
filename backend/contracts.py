@@ -110,6 +110,8 @@ class VideoCompressionConfig:
             raise ValueError(f'enabled must be bool: {self.enabled!r}')
         if not isinstance(self.av1_to_h264_compat, bool):
             raise ValueError(f'av1_to_h264_compat must be bool: {self.av1_to_h264_compat!r}')
+        if self.av1_to_h264_compat and not self.enabled:
+            raise ValueError('enabled must be True in AV1-to-H.264 compatibility mode')
         if self.codec not in VIDEO_ALLOWED_CODECS:
             raise ValueError(f'unsupported video codec: {self.codec!r}')
         if self.av1_to_h264_compat and self.codec != 'libx264':

@@ -273,6 +273,7 @@
   "video_reason.av1_decoder_detection_failed": "failed to detect AV1 decoders",
   "video_reason.high_bit_depth": "bit depth above 8",
   "video_reason.hdr": "HDR video",
+  "video_reason.non_bt709_color": "color characteristics other than BT.709",
   "video_reason.unsupported_data_stream": "data stream that cannot be preserved",
   "video_reason.attachment": "attached files",
   "video_reason.subtitle_not_mov_text": "subtitle format other than mov_text",

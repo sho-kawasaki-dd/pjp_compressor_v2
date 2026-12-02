@@ -163,9 +163,12 @@ def build_video_config_for_codec(
     Combobox の表示名は view 側で backend 値へ変換済みの変数に保持するが、想定外の値が
     入っても backend の検証エラーにせず、安全な既定値へ寄せる。
     """
-    if not app.video_enabled.get():
+    compat_mode = app.video_av1_to_h264_compat.get()
+    if not app.video_enabled.get() and not compat_mode:
         return None
 
+    if compat_mode:
+        codec = 'libx264'
     preset = app.video_preset.get()
     if codec == 'libsvtav1':
         preset = _SVT_AV1_PRESET_BY_UI_PRESET.get(preset, VIDEO_PRESET_DEFAULT_BY_CODEC[codec])
@@ -184,6 +187,7 @@ def build_video_config_for_codec(
         # 固定ビットレートは UI に出さず、チャンネル数に応じた自動値に任せる。
         audio_bitrate=None,
         max_long_edge=to_non_negative_int(app.video_max_long_edge.get(), max_value=MAX_RESIZE_DIMENSION),
+        av1_to_h264_compat=compat_mode,
     )
 
 

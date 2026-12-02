@@ -66,6 +66,7 @@ class DummyApp:
         self.debug_mode = DummyVar(True)
         self.copy_non_target_files = DummyVar(False)
         self.video_enabled = DummyVar(True)
+        self.video_av1_to_h264_compat = DummyVar(False)
         self.video_quality = DummyVar(75)
         self.video_preset = DummyVar('medium')
         self.video_audio_mode = DummyVar('copy')
@@ -270,3 +271,15 @@ def test_build_video_config_is_none_when_disabled_and_request_carries_it() -> No
 
     assert build_video_config(app) is None
     assert build_compression_request(app).request.video_config is None
+
+
+def test_build_video_config_uses_compatibility_mode_even_when_normal_video_compression_is_disabled() -> None:
+    app = DummyApp()
+    app.video_enabled.set(False)
+    app.video_av1_to_h264_compat.set(True)
+
+    config = build_video_config_for_codec(app, 'libsvtav1')
+
+    assert config is not None
+    assert config.enabled and config.codec == 'libx264' and config.av1_to_h264_compat
+    assert build_compression_request(app).request.video_config == config

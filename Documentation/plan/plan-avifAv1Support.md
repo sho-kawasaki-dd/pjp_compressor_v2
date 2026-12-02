@@ -208,8 +208,8 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ6: 互換変換 AV1 → MP4（H.264）
 
-- [ ] 6-1. `VideoCompressionConfig` に `av1_to_h264_compat: bool` を追加する。既定は False。エンコードには既存の x264 の CRF とプリセットを使う（`av1_to_h264_compat=True` のときは `codec == 'libx264'` であることを契約で保証する）。互換フラグとコーデック排他の契約検証は 5-2 で先行実装済み。6-1 では request の mapper 接続と有効状態の検証を行う。
-- [ ] 6-2. [video_utils.py](../../backend/core/video_utils.py) の `_compress()` で、主映像（`info.video`）のコーデックと設定に応じて次のとおり処理する。
+- [x] 6-1. `VideoCompressionConfig` に `av1_to_h264_compat: bool` を追加する。既定は False。エンコードには既存の x264 の CRF とプリセットを使う（`av1_to_h264_compat=True` のときは `codec == 'libx264'` であることを契約で保証する）。互換フラグとコーデック排他の契約検証は 5-2 で先行実装済み。6-1 では request の mapper 接続と有効状態の検証を行う。
+- [x] 6-2. [video_utils.py](../../backend/core/video_utils.py) の `_compress()` で、主映像（`info.video`）のコーデックと設定に応じて次のとおり処理する。
   - ffprobe の解析後、互換変換モードの対象外判定を最初に行い、その後に対象ファイルの HEVC・AV1 デコード不可・保持条件を判定する。主映像が AV1 でない動画（主映像なしを含む）は、HEVC を含む場合や副映像だけが AV1 の場合も対象外として返す。ffprobe の起動・解析失敗は対象外と決めつけず、明示的な失敗として返す。
 
   | 入力（主映像） | 条件 | 動作 |
@@ -222,15 +222,15 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   | AV1 | 互換変換 OFF | 選んだコーデックで、通常の圧縮として扱う |
   | AV1 以外 | 互換変換 OFF | 今までと同じ（通常の動画圧縮） |
 
-- [ ] 6-3. `VideoStreamInfo` に `color_primaries`、`color_transfer`、`color_space` を追加し、10bit SDR の許可条件を実装する。互換変換が ON の場合に限り、ビット深度が10bitで、HDR（PQ / HLG / Dolby Vision等）ではなく、3つの色特性がいずれも `{'bt709', 'unknown', 'unspecified', None}` に収まる入力を8bit変換の対象にする。12bit以上、HDR、`bt2020nc` 等の広色域は `retention` とする。通常の圧縮とAV1出力では、従来どおり8bitを超える入力を許可しない。
-- [ ] 6-4. 10bit SDRから8bitへの変換時は、`-vf` の scale にディザ方式を明示し（候補: `sws_dither=ed`）、`,format=yuv420p` を適用する。
+- [x] 6-3. `VideoStreamInfo` に `color_primaries`、`color_transfer`、`color_space` を追加し、10bit SDR の許可条件を実装する。互換変換が ON の場合に限り、ビット深度が10bitで、HDR（PQ / HLG / Dolby Vision等）ではなく、3つの色特性がいずれも `{'bt709', 'unknown', 'unspecified', None}` に収まる入力を8bit変換の対象にする。12bit以上、HDR、`bt2020nc` 等の広色域は `retention` とする。通常の圧縮とAV1出力では、従来どおり8bitを超える入力を許可しない。
+- [x] 6-4. 10bit SDRから8bitへの変換時は、`-vf` の scale にディザ方式を明示し（候補: `sws_dither=ed`）、`,format=yuv420p` を適用する。
   - `accurate_rnd` は丸め精度、`full_chroma_int` はクロマ補間の指定であり、ディザ方式の指定として扱わない（[FFmpeg scaler 公式仕様](https://ffmpeg.org/ffmpeg-scaler.html)）。
   - フェーズ4で固定したビルドで候補方式の対応状況と実際の画素変換を確認し、採用方式を確定する。既存のリサイズ・偶数丸めのフィルターと統合し、ディザを指定した変換より前に暗黙の8bit化が起きないようにする。
   - 出力引数に `-color_primaries bt709 -color_trc bt709 -colorspace bt709` を明示する。ffprobe（`verify_output()`）で出力の画素形式（`yuv420p`）と色特性（BT.709）を確認し、入力の色特性が未指定の場合のBT.709扱いもテストで固定する。
   - ffprobe の画素形式・色タグ検証はディザ実施の証明にはしない。10bit グラデーション素材を実変換し、エンコード前の8bit変換画素をディザ無効時と比較して、採用方式による量子化の違いを検証する。圧縮後の映像でも階調の見え方を確認する。
-- [ ] 6-5. 動画の互換変換が OFF で画像の互換変換（`avif_to_jpeg_compat`）だけが ON のときは、動画ファイル自体を処理対象から外し、動画には一切触らないようにする。
-- [ ] 6-6. 互換変換で出力したら、結果の注記に `compat_conversion` を入れる。容量が増えた場合は `size_increased` も入れる。10bit SDRを8bitにした場合は `bit_depth_reduced=10->8` も記録する。
-- [ ] 6-7. テストを追加する: 容量が増えても出力されること、10bit SDRが8bitで変換されBT.709タグを持つこと、10bit HDR・BT.2020・12bit入力は互換変換 ON でも元ファイルが残ること、**互換変換 ON のとき AV1 以外の動画（H.264 等）には触れない（エンコードされない）こと**、互換変換 OFFでは従来どおり8bit超の入力が保持されること。
+- [x] 6-5. 動画の互換変換が OFF で画像の互換変換（`avif_to_jpeg_compat`）だけが ON のときは、動画ファイル自体を処理対象から外し、動画には一切触らないようにする。
+- [x] 6-6. 互換変換で出力したら、結果の注記に `compat_conversion` を入れる。容量が増えた場合は `size_increased` も入れる。10bit SDRを8bitにした場合は `bit_depth_reduced=10->8` も記録する。
+- [x] 6-7. テストを追加する: 容量が増えても出力されること、10bit SDRが8bitで変換されBT.709タグを持つこと、10bit HDR・BT.2020・12bit入力は互換変換 ON でも元ファイルが残ること、**互換変換 ON のとき AV1 以外の動画（H.264 等）には触れない（エンコードされない）こと**、互換変換 OFFでは従来どおり8bit超の入力が保持されること。
   - H.264、HEVC、主映像が非AV1で副映像だけが AV1、主映像なしの各入力で、保持処理も呼ばれず対象外になることを確認する。ミラー OFF ではファイルが出力されず、ON では対象外コピーになり、集計から除外されることまで検証する。
 
 ---

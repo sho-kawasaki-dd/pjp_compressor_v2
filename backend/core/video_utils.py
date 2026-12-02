@@ -53,6 +53,7 @@ _AAC_ENCODER = 'aac'
 _HDR_TRANSFERS = frozenset({'smpte2084', 'arib-std-b67'})
 _HDR_SIDE_DATA_MARKERS = ('dovi', 'dolby vision', 'mastering display', 'content light level', 'hdr dynamic', 'hdr10+')
 _HDR_CODEC_TAGS = frozenset({'dvh1', 'dvhe', 'dav1', 'dvav', 'dva1'})
+_COMPAT_BT709_VALUES = frozenset({'bt709', 'unknown', 'unspecified'})
 
 # ISO 639-1 / 639-2/B を ISO 639-2/T へ寄せる最小限の対応表（出力検証の正規化用）。
 _LANGUAGE_ALIASES = {
@@ -105,6 +106,9 @@ class VideoStreamInfo:
     pix_fmt: str | None
     bit_depth: int | None
     hdr: bool
+    color_primaries: str | None = None
+    color_transfer: str | None = None
+    color_space: str | None = None
 
     @property
     def display_size(self) -> tuple[int, int]:
@@ -294,6 +298,20 @@ def _parse_video(stream: dict[str, Any], index: int) -> VideoStreamInfo:
         pix_fmt=pix_fmt if isinstance(pix_fmt, str) else None,
         bit_depth=_detect_bit_depth(stream),
         hdr=_detect_hdr(stream),
+        color_primaries=_normalized_color(stream.get('color_primaries')),
+        color_transfer=_normalized_color(stream.get('color_transfer')),
+        color_space=_normalized_color(stream.get('color_space')),
+    )
+
+
+def _normalized_color(value: Any) -> str | None:
+    return value.strip().casefold() if isinstance(value, str) and value.strip() else None
+
+
+def _has_bt709_compatible_color(video: VideoStreamInfo) -> bool:
+    return all(
+        value is None or value in _COMPAT_BT709_VALUES
+        for value in (video.color_primaries, video.color_transfer, video.color_space)
     )
 
 
@@ -501,10 +519,13 @@ def plan_encode(
     notes: list[str] = []
     video = info.video
 
-    if video.bit_depth is not None and video.bit_depth > VIDEO_MAX_BIT_DEPTH:
+    compat_10bit = config.av1_to_h264_compat and video.bit_depth == 10
+    if video.bit_depth is not None and video.bit_depth > VIDEO_MAX_BIT_DEPTH and not compat_10bit:
         reasons.append('high_bit_depth')
     if video.hdr:
         reasons.append('hdr')
+    if config.av1_to_h264_compat and not _has_bt709_compatible_color(video):
+        reasons.append('non_bt709_color')
 
     dropped: list[str] = []
     unsupported: list[str] = []
@@ -572,16 +593,32 @@ def plan_encode(
 # ---------------------------------------------------------------------------
 
 
-def build_video_filter(max_long_edge: int) -> str:
+def build_video_filter(max_long_edge: int, *, dither_10bit: bool = False) -> str:
     """yuv420p は偶数解像度が必須のため、常に末尾で偶数丸めを行う。"""
     even = 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
     if max_long_edge > 0:
         e = max_long_edge
-        return (
+        resize = (
             f"scale=w='if(gte(iw,ih),min({e},iw),-2)':"
             f"h='if(gte(iw,ih),-2,min({e},ih))',{even}"
         )
-    return even
+    else:
+        resize = even
+    if dither_10bit:
+        even_dither = 'scale=w=trunc(iw/2)*2:h=trunc(ih/2)*2:sws_dither=ed'
+        if max_long_edge > 0:
+            resize_dither = (
+                f"scale=w='if(gte(iw,ih),min({max_long_edge},iw),-2)':"
+                f"h='if(gte(iw,ih),-2,min({max_long_edge},ih))':sws_dither=ed"
+            )
+            filters = [resize_dither, even_dither]
+        else:
+            filters = [even_dither]
+        return (
+            f'{",".join(filters)},format=yuv420p,'
+            'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709'
+        )
+    return resize
 
 
 def _normalize_language(value: str | None) -> str:
@@ -618,8 +655,15 @@ def build_ffmpeg_command(
     audio_map_args = ['-an'] if config.audio_mode == 'none' else ['-map', '0:a?']
     cmd += audio_map_args
     cmd += ['-map', '0:s?']
-    cmd += ['-vf', build_video_filter(config.max_long_edge)]
+    dither_10bit = (
+        config.av1_to_h264_compat
+        and info.video is not None
+        and info.video.bit_depth == 10
+    )
+    cmd += ['-vf', build_video_filter(config.max_long_edge, dither_10bit=dither_10bit)]
     cmd += ['-c:v', config.codec, '-crf', str(config.crf), '-preset', config.preset, '-pix_fmt', 'yuv420p']
+    if dither_10bit:
+        cmd += ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709']
 
     for position, item in enumerate(plan.audio):
         if item.action == 'copy':
@@ -767,6 +811,8 @@ def verify_output(
     out: MediaInfo,
     plan: EncodePlan,
     expected_video_codec: Literal['h264', 'av1'] = 'h264',
+    *,
+    expect_bt709_yuv420p: bool = False,
 ) -> tuple[list[str], list[str]]:
     """項目別の比較ルールで出力を検証する。`(違反項目, 追加 notes)` を返す。"""
     mismatches: list[str] = []
@@ -777,6 +823,15 @@ def verify_output(
     else:
         if (out.video.codec or '').casefold() != expected_video_codec:
             mismatches.append('video_codec')
+        if expect_bt709_yuv420p:
+            if out.video.pix_fmt != 'yuv420p':
+                mismatches.append('pixel_format')
+            if out.video.color_primaries != 'bt709':
+                mismatches.append('color_primaries')
+            if out.video.color_transfer != 'bt709':
+                mismatches.append('color_transfer')
+            if out.video.color_space != 'bt709':
+                mismatches.append('color_space')
         if src.video is not None:
             if out.video.rotation != 0:
                 mismatches.append('rotation')
@@ -921,9 +976,6 @@ def tool_unavailable_reason(capabilities: CapabilityReport, config: VideoCompres
         return _t(log_language, 'video_ffprobe_missing')
     if capabilities.ffprobe_detection_error:
         return _t(log_language, 'video_ffprobe_detect_failed', detail=capabilities.ffprobe_detection_error)
-    if config.av1_to_h264_compat and not capabilities.av1_decode_available:
-        reason = _t(log_language, 'video_reason.av1_decoder_unavailable')
-        return _t(log_language, 'video_tool_unavailable', reason=reason)
     return None
 
 
@@ -960,6 +1012,16 @@ def _compress(
     info = probe_media(ffprobe_path, inpath, job_control, log_language)
     check_cancel()
 
+    if config.av1_to_h264_compat and (
+        info.video is None or (info.video.codec or '').casefold().strip() != 'av1'
+    ):
+        return VideoCompressResult(
+            ok=False,
+            message=_t(log_language, 'worker_unsupported', name=name),
+            final_outpath=None,
+            is_non_target=True,
+        )
+
     if info.contains_hevc:
         return keep('retention', ['hevc_input_prohibited'])
 
@@ -979,6 +1041,17 @@ def _compress(
     if plan is None:
         return keep('retention', reasons)
 
+    compat_notes: list[str] = []
+    dither_10bit = (
+        config.av1_to_h264_compat
+        and info.video is not None
+        and info.video.bit_depth == 10
+    )
+    if config.av1_to_h264_compat:
+        compat_notes.append('compat_conversion')
+        if dither_10bit:
+            compat_notes.append('bit_depth_reduced=10->8')
+
     temp_dir.mkdir(parents=True, exist_ok=True)
     temp_out = _temp_path(temp_dir, '.mp4')
     temps.append(temp_out)
@@ -997,13 +1070,19 @@ def _compress(
 
     out_info = probe_media(ffprobe_path, temp_out, job_control, log_language)
     expected_video_codec: Literal['h264', 'av1'] = 'av1' if config.codec == 'libsvtav1' else 'h264'
-    mismatches, verify_notes = verify_output(info, out_info, plan, expected_video_codec)
+    mismatches, verify_notes = verify_output(
+        info, out_info, plan, expected_video_codec, expect_bt709_yuv420p=dither_10bit,
+    )
     if mismatches:
         return keep('retention', [f'validation_mismatch={",".join(mismatches)}'])
 
     check_cancel()
-    if temp_out.stat().st_size >= inpath.stat().st_size:
+    if temp_out.stat().st_size >= inpath.stat().st_size and not config.av1_to_h264_compat:
         return keep('no_gain', [])
+
+    notes = [*compat_notes, *plan.notes, *verify_notes]
+    if config.av1_to_h264_compat and temp_out.stat().st_size > inpath.stat().st_size:
+        notes.append('size_increased')
 
     try:
         _publish(temp_out, outpath, job_control)
@@ -1014,7 +1093,7 @@ def _compress(
             ok=False,
             message=_t(log_language, 'video_place_failed', name=name, detail=detail),
             final_outpath=None,
-            notes=(*plan.notes, *verify_notes),
+            notes=tuple(notes),
         )
     message = _t(log_language, 'video_success', name=name)
     for note in plan.notes:
@@ -1024,7 +1103,7 @@ def _compress(
         ok=True,
         message=message,
         final_outpath=str(outpath),
-        notes=(*plan.notes, *verify_notes),
+        notes=tuple(notes),
     )
 
 

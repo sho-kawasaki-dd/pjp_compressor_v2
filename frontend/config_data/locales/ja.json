@@ -273,6 +273,7 @@
   "video_reason.av1_decoder_detection_failed": "AV1 デコーダーの確認に失敗しました",
   "video_reason.high_bit_depth": "8bit を超えるビット深度",
   "video_reason.hdr": "HDR 動画",
+  "video_reason.non_bt709_color": "BT.709 以外の色特性",
   "video_reason.unsupported_data_stream": "保持できないデータストリーム",
   "video_reason.attachment": "添付ファイル",
   "video_reason.subtitle_not_mov_text": "mov_text 以外の字幕形式",

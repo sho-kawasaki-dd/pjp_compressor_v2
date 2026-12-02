@@ -307,6 +307,32 @@ def test_video_is_non_target_when_video_config_is_absent(harness: JobHarness, sa
     assert any(tlog('ja', 'log_non_target_copy') in message for message in harness.logs)
 
 
+@pytest.mark.parametrize('copy_non_target_files', [False, True])
+def test_image_compatibility_mode_leaves_video_untouched(
+    harness: JobHarness, sample_paths, monkeypatch, copy_non_target_files: bool,
+) -> None:
+    source = write_video(sample_paths.input_dir / 'clip.mov')
+    monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: replace(VIDEO_CAPS, avif_available=True))
+    calls = install_fake_compress(monkeypatch, compress_ok)
+
+    harness.run(
+        avif_to_jpeg_compat=True,
+        copy_non_target_files=copy_non_target_files,
+    )
+
+    assert calls == []
+    output = sample_paths.output_dir / 'clip.mov'
+    assert output.exists() is copy_non_target_files
+    if copy_non_target_files:
+        assert output.read_bytes() == source.read_bytes()
+        (row,) = harness.csv_rows()
+        assert row[tlog('ja', 'csv_header_action')] == tlog('ja', 'csv_action_non_target_copy')
+    else:
+        (row,) = harness.csv_rows()
+        assert row[tlog('ja', 'csv_header_action')] == tlog('ja', 'csv_action_non_target_skip')
+    assert harness.stats == [(0, 0, 0, 0.0)]
+
+
 def test_video_is_skipped_with_reason_when_tools_are_unavailable(sample_paths, monkeypatch) -> None:
     monkeypatch.setattr(job_runner, 'detect_capabilities', lambda: CapabilityReport(True, True, None, None))
     harness = JobHarness(sample_paths)
