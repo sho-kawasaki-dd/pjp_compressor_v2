@@ -12,6 +12,7 @@ from tkinter import ttk
 from typing import Any, Callable, Protocol
 
 from backend.contracts import CapabilityReport
+from frontend.settings import AppSettings
 
 
 class CompressionRequestAppProtocol(Protocol):
@@ -82,6 +83,7 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
     threads: list[threading.Thread]
     default_input_dir: str
     default_output_dir: str
+    app_settings: AppSettings
     auto_switch_log_tab: tk.BooleanVar
     status_var: tk.StringVar
     stats_var: tk.StringVar

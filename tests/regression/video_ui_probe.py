@@ -9,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from backend.contracts import CapabilityReport
 import frontend.i18n as i18n
+import frontend.settings as frontend_settings
 import frontend.ui_tkinter as ui_module
-import frontend.ui_tkinter_state as ui_state
 
 
 def main() -> None:
@@ -22,7 +22,14 @@ def main() -> None:
     ui_module.detect_capabilities = lambda: report
     ui_module.init_mixer = lambda: (True, None)
     ui_module.get_default_dirs = lambda: (payload['input_dir'], payload['output_dir'])
-    ui_state.VIDEO_ENABLED_DEFAULT = payload['enabled']
+    app_settings = {
+        'language': 'ja',
+        'play_startup_sound': True,
+        'play_cleanup_sound': True,
+        'compression_defaults': frontend_settings.factory_compression_defaults(),
+    }
+    app_settings['compression_defaults']['video_enabled'] = payload['enabled']
+    ui_module.load_app_settings = lambda: app_settings
 
     try:
         app = ui_module.App()

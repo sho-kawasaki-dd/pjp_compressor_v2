@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 PDF_ALLOWED_MODES = frozenset({'lossy', 'lossless', 'both'})
+PDF_ENGINE_DEFAULT = 'native'
+PDF_MODE_DEFAULT = 'both'
 
 # 画質と圧縮率のバランスが極端に崩れにくい既定値を採用する。
 PDF_LOSSY_DPI_DEFAULT = 150
@@ -30,6 +32,9 @@ IMAGE_OUTPUT_FORMAT_DEFAULT = 'original'
 AVIF_QUALITY_DEFAULT = 60
 AVIF_SPEED_DEFAULT = 6
 AVIF_TARGET_PNG_DEFAULT = False
+IMAGE_JPG_QUALITY_DEFAULT = 70
+IMAGE_PNG_QUALITY_DEFAULT = 70
+IMAGE_USE_PNGQUANT_DEFAULT = True
 
 # Ghostscript は汎用用途で破綻しにくい `ebook` を backend 標準とする。
 GS_DEFAULT_PRESET = 'ebook'

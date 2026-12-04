@@ -63,21 +63,21 @@
 
 ## フェーズ1: 初期値の保存基盤（frontend/settings.py・state）
 
-- [ ] 1-1. 直書きの既定値を定数にする。`backend/settings.py` に `IMAGE_JPG_QUALITY_DEFAULT = 70`、`IMAGE_PNG_QUALITY_DEFAULT = 70`、`IMAGE_USE_PNGQUANT_DEFAULT = True`、`PDF_ENGINE_DEFAULT = 'native'`、`PDF_MODE_DEFAULT = 'both'` を追加し、[ui_tkinter_state.py](../../frontend/ui_tkinter_state.py) の直書きを置き換える（値は変えない）。
-- [ ] 1-2. [frontend/settings.py](../../frontend/settings.py) に、初期値の**工場出荷値**を返す関数 `factory_compression_defaults()` を追加する。キーは次のとおり（値の型は state 変数に合わせる）。
+- [x] 1-1. 直書きの既定値を定数にする。`backend/settings.py` に `IMAGE_JPG_QUALITY_DEFAULT = 70`、`IMAGE_PNG_QUALITY_DEFAULT = 70`、`IMAGE_USE_PNGQUANT_DEFAULT = True`、`PDF_ENGINE_DEFAULT = 'native'`、`PDF_MODE_DEFAULT = 'both'` を追加し、[ui_tkinter_state.py](../../frontend/ui_tkinter_state.py) の直書きを置き換える（値は変えない）。
+- [x] 1-2. [frontend/settings.py](../../frontend/settings.py) に、初期値の**工場出荷値**を返す関数 `factory_compression_defaults()` を追加する。キーは次のとおり（値の型は state 変数に合わせる）。
   - PDF: `pdf_engine`, `pdf_mode`, `pdf_dpi`, `pdf_jpeg_quality`, `pdf_png_quality`, `pdf_ll_linearize`, `pdf_ll_object_streams`, `pdf_ll_clean_metadata`, `pdf_ll_recompress_streams`, `pdf_ll_remove_unreferenced`
   - 画像: `image_output_format`, `avif_quality`, `avif_speed`, `avif_include_png`, `jpg_quality`, `png_quality`, `use_pngquant`
   - 動画: `video_enabled`, `video_quality`, `video_codec`, `video_preset`, `video_audio_mode`, `video_max_long_edge`
-- [ ] 1-3. `APP_SETTINGS_DEFAULTS` に `compression_defaults`（上記の辞書）を加え、`load_app_settings()` を拡張する。
+- [x] 1-3. `APP_SETTINGS_DEFAULTS` に `compression_defaults`（上記の辞書）を加え、`load_app_settings()` を拡張する。
   - 項目ごとに型・範囲・選択肢を検証し、**不正・欠落した項目だけ工場出荷値に戻す**（他の項目は保持）。範囲は `PDF_LOSSY_DPI_RANGE`（36–600）、JPEG 1–100、PNG 0–100、AVIF品質 0–100、AVIF速度 0–10、動画品質 0–100。選択肢は `VIDEO_PRESET_CHOICES`・`VIDEO_ALLOWED_PRESETS_BY_CODEC`・`VIDEO_ALLOWED_AUDIO_MODES`・`VIDEO_LONG_EDGE_CHOICES`（`'0'` を含む）などを正とする。プリセットはコーデックに合わない値なら、そのコーデックの既定プリセットにする。
   - 戻り値の型注釈を `dict[str, bool | str | dict[str, ...]]` へ広げる。既存の呼び出し側（`ui_tkinter.py` の `app_settings['play_startup_sound']` など）は変えない。
   - 古い `ui_catalogs.json`（`compression_defaults` が無い）は、そのまま工場出荷値で動く。
-- [ ] 1-4. `save_app_settings()` に任意引数 `compression_defaults: dict | None = None` を追加する。`None` のときは**ファイル上の既存値を保持**する。これにより、サウンド・言語の保存（既存の呼び出し形）が初期値を消さない。書き込み前に 1-3 と同じ検証を通す。
-- [ ] 1-5. [ui_tkinter_state.py](../../frontend/ui_tkinter_state.py) の `initialize_ui_state()` で、1-3 で読んだ初期値を各 Tk 変数の**初期値**にする。次の読み替えはここで行う。
+- [x] 1-4. `save_app_settings()` に任意引数 `compression_defaults: dict | None = None` を追加する。`None` のときは**ファイル上の既存値を保持**する。これにより、サウンド・言語の保存（既存の呼び出し形）が初期値を消さない。書き込み前に 1-3 と同じ検証を通す。
+- [x] 1-5. [ui_tkinter_state.py](../../frontend/ui_tkinter_state.py) の `initialize_ui_state()` で、1-3 で読んだ初期値を各 Tk 変数の**初期値**にする。次の読み替えはここで行う。
   - 動画: 保存した `video_codec` が能力検出で使えない場合は、既存どおり使えるコーデックへ寄せる（[_build_video_section](../../frontend/ui_tkinter_view.py) の既存処理を踏襲し、**保存値自体は書き換えない**）。
   - 画像: `image_output_format == 'avif'` でも AVIF が使えない環境では、UI 上は `original` として動かす（保存値は保持。D-13 の方針と同じ）。
   - PDF: Ghostscript 未検出で `pdf_engine == 'gs'` の場合は、既存の `_refresh_pdf_engine_status()` が native へ寄せる。
-- [ ] 1-6. [ui_contracts.py](../../frontend/ui_contracts.py) のプロトコルに、追加する属性・メソッドを反映する。
+- [x] 1-6. [ui_contracts.py](../../frontend/ui_contracts.py) のプロトコルに、追加する属性・メソッドを反映する。
 
 ## フェーズ2: アコーディオン部品と圧縮設定タブの改修
 
@@ -175,4 +175,5 @@ v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も 
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-05 | フェーズ1を実装。圧縮初期値の既定値・検証・保存保持と Tk 状態への反映を追加 |
 | 2026-12-05 | 初版を作成。アコーディオン4か所、初期値の範囲、v2.8.0 を見送り v2.8.1 でリリースする方針を確定 |

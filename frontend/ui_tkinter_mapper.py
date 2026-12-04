@@ -20,19 +20,13 @@ from backend.settings import (
     VIDEO_QUALITY_DEFAULT,
 )
 from frontend.i18n import get_current_language
-from frontend.settings import PDF_LOSSY_DPI_RANGE
+from frontend.settings import PDF_LOSSY_DPI_RANGE, VIDEO_PRESET_BACKEND_VALUES_BY_CODEC
 from frontend.ui_contracts import CompressionRequestAppProtocol
 
 
 MAX_RESIZE_DIMENSION = 65535
 
 _CRF_SPAN = 22
-_SVT_AV1_PRESET_BY_UI_PRESET = {
-    'ultrafast': '8',
-    'fast': '7',
-    'medium': '6',
-    'slow': '4',
-}
 
 
 def quality_to_crf(q: int, codec: Literal['libx264', 'libsvtav1'] = 'libx264') -> int:
@@ -170,9 +164,10 @@ def build_video_config_for_codec(
     if compat_mode:
         codec = 'libx264'
     preset = app.video_preset.get()
-    if codec == 'libsvtav1':
-        preset = _SVT_AV1_PRESET_BY_UI_PRESET.get(preset, VIDEO_PRESET_DEFAULT_BY_CODEC[codec])
-    elif codec == 'libx264' and preset not in VIDEO_ALLOWED_PRESETS_BY_CODEC[codec]:
+    preset_values = VIDEO_PRESET_BACKEND_VALUES_BY_CODEC[codec]
+    if preset in preset_values:
+        preset = preset_values[preset]
+    if preset not in VIDEO_ALLOWED_PRESETS_BY_CODEC[codec]:
         preset = VIDEO_PRESET_DEFAULT_BY_CODEC[codec]
     audio_mode = app.video_audio_mode.get()
     if audio_mode not in VIDEO_ALLOWED_AUDIO_MODES:

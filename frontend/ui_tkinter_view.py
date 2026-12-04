@@ -427,7 +427,7 @@ class TkUiViewMixin:
     def _video_long_edge_labels(self) -> dict[str, str]:
         """長辺上限の backend 値（文字列）と表示名の対応表。'0' はリサイズなし。"""
         labels = {'0': t('video_long_edge_none')}
-        labels.update({value: value for value in VIDEO_LONG_EDGE_CHOICES})
+        labels.update({value: value for value in VIDEO_LONG_EDGE_CHOICES if value != '0'})
         return labels
 
     def _build_video_section(self, parent):
