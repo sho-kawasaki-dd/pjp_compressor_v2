@@ -446,6 +446,55 @@ def test_compression_accordions_start_closed_and_preserve_widget_state(tk_regres
         assert compat_switch.winfo_manager() == 'pack'
 
 
+def test_notebook_height_tracks_selected_tab_and_accordions(tk_regression_app) -> None:
+    app, _input_dir, _output_dir = tk_regression_app
+    app.deiconify()
+    app.update()
+
+    def assert_selected_tab_fits() -> int:
+        app.update()
+        tab = app.nametowidget(app.notebook.select())
+        assert abs(tab.winfo_height() - tab.winfo_children()[0].winfo_reqheight()) <= 2
+        gap = app.start_button.winfo_rooty() - (tab.winfo_rooty() + tab.winfo_height())
+        assert 0 <= gap <= 40
+        return app.notebook.winfo_height()
+
+    closed_height = assert_selected_tab_fits()
+    sections = (app.lossy_lf, app.native_lossless_lf, app.img_lf, app.video_options_section)
+    for section in sections:
+        section.header.invoke()
+        assert assert_selected_tab_fits() > closed_height
+        section.header.invoke()
+        assert assert_selected_tab_fits() == closed_height
+
+    for section in sections:
+        section.header.invoke()
+    assert assert_selected_tab_fits() > closed_height
+    app.main_canvas.yview_moveto(1)
+    app.update()
+    assert app.main_canvas.yview()[1] == 1.0
+    assert app.start_button.winfo_rooty() + app.start_button.winfo_height() <= (
+        app.main_canvas.winfo_rooty() + app.main_canvas.winfo_height()
+    )
+
+    for tab in (app.output_settings_tab, app.app_settings_tab, app.log_tab, app.settings_tab):
+        app.notebook.select(tab)
+        assert_selected_tab_fits()
+
+    for section in sections:
+        section.header.invoke()
+    assert_selected_tab_fits()
+    assert app.notebook.winfo_height() == closed_height
+
+    app.pdf_engine.set('gs')
+    app._update_pdf_controls()
+    gs_closed_height = assert_selected_tab_fits()
+    app.gs_lossless_lf.header.invoke()
+    assert assert_selected_tab_fits() > gs_closed_height
+    app.gs_lossless_lf.header.invoke()
+    assert assert_selected_tab_fits() == gs_closed_height
+
+
 @pytest.mark.parametrize(
     ('report', 'available', 'enabled', 'reason_key'),
     [

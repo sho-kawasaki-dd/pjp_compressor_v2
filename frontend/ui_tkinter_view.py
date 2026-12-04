@@ -308,15 +308,35 @@ class TkUiViewMixin:
         self.notebook.add(self.app_settings_tab, text=f' {t("tab_settings")} ')
         self.notebook.add(self.log_tab, text=f' {t("tab_log")} ')
 
-        self._build_settings_tab()
-        self._build_output_section(self.output_settings_tab)
-        self._build_app_settings_tab()
-        self._build_log_tab()
+        for tab, build in (
+            (self.settings_tab, self._build_settings_tab),
+            (self.output_settings_tab, self._build_output_section),
+            (self.app_settings_tab, self._build_app_settings_tab),
+            (self.log_tab, self._build_log_tab),
+        ):
+            content = ttk.Frame(tab)
+            # Keep the content's natural height independent of the notebook's current height.
+            content.place(x=0, y=0, relwidth=1)
+            build(content)
+            content.bind('<Configure>', self._on_notebook_content_configure)
 
-    def _build_app_settings_tab(self):
+        self.notebook.bind('<<NotebookTabChanged>>', self._on_notebook_content_configure)
+        self.notebook.after_idle(self._resize_notebook_to_selected_tab)
+
+    def _on_notebook_content_configure(self, _event) -> None:
+        self.notebook.after_idle(self._resize_notebook_to_selected_tab)
+
+    def _resize_notebook_to_selected_tab(self) -> None:
+        selected = self.notebook.select()
+        if selected:
+            tab = self.notebook.nametowidget(selected)
+            content = tab.winfo_children()[0]
+            self.notebook.configure(height=content.winfo_reqheight())
+
+    def _build_app_settings_tab(self, parent):
         """アプリ全体の動作設定を構築する。"""
         app_outer = tk.LabelFrame(
-            self.app_settings_tab,
+            parent,
             text=f' {t("section_app_settings")} ',
             bg='#f8f7ef',
             fg='black',
@@ -837,10 +857,10 @@ class TkUiViewMixin:
         self._update_video_quality_label()
         self._update_accordion_summaries()
 
-    def _build_settings_tab(self):
+    def _build_settings_tab(self, parent):
         """設定タブ内に PDF・画像・動画の 3 セクションを並べる。"""
         pdf_outer = tk.LabelFrame(
-            self.settings_tab,
+            parent,
             text=f' {t("section_pdf_settings")} ',
             bg='#fff1f1',
             fg='black',
@@ -853,7 +873,7 @@ class TkUiViewMixin:
         self._build_pdf_section(pdf_container)
 
         image_outer = tk.LabelFrame(
-            self.settings_tab,
+            parent,
             text=f' {t("section_image_settings")} ',
             bg='#f1f6ff',
             fg='black',
@@ -867,7 +887,7 @@ class TkUiViewMixin:
         self._build_resize_section(image_container)
 
         video_outer = tk.LabelFrame(
-            self.settings_tab,
+            parent,
             text=f' {t("section_video_settings")} ',
             bg='#f1fff4',
             fg='black',
@@ -1697,18 +1717,18 @@ class TkUiViewMixin:
         log_row.pack(fill='x', padx=5, pady=2)
         ttk.Checkbutton(log_row, text=t('checkbox_auto_switch_log_tab'), variable=self.auto_switch_log_tab).pack(side='left')
 
-    def _build_log_tab(self):
+    def _build_log_tab(self, parent):
         """進捗バー、統計、ログテキストを備えたログ表示タブを構築する。
 
         実行中の安心感を出すため、状態、進捗率、詳細ログを 1 タブへ集約する。controller は
         ここに対して文字列や数値を流すだけでよい。
         """
-        stats_frame = ttk.Frame(self.log_tab)
+        stats_frame = ttk.Frame(parent)
         stats_frame.pack(fill='x', padx=14, pady=(12, 8))
         self.stats_var = tk.StringVar(value=t('stats_initial'))
         ttk.Label(stats_frame, textvariable=self.stats_var, foreground='blue', font=('Arial', 10, 'bold')).pack(side='left')
 
-        progress_lf = ttk.LabelFrame(self.log_tab, text=f' {t("progress_label")} ')
+        progress_lf = ttk.LabelFrame(parent, text=f' {t("progress_label")} ')
         progress_lf.pack(fill='x', padx=14, pady=(0, 8))
 
         status_row = ttk.Frame(progress_lf)
@@ -1719,7 +1739,7 @@ class TkUiViewMixin:
         self.progress = ttk.Progressbar(progress_lf, maximum=100, mode='determinate')
         self.progress.pack(fill='x', padx=10, pady=(0, 10))
 
-        log_frame = ttk.Frame(self.log_tab)
+        log_frame = ttk.Frame(parent)
         log_frame.pack(fill='both', expand=True, padx=14, pady=(0, 12))
         scrollbar = ttk.Scrollbar(log_frame)
         scrollbar.pack(side='right', fill='y')
