@@ -19,6 +19,7 @@ from backend.contracts import CapabilityReport
 from frontend.settings import (
     AppSettings,
     APP_SETTINGS_DEFAULTS,
+    CompressionDefaults,
     COPY_NON_TARGET_FILES_DEFAULT,
     DEBUG_MODE_DEFAULT,
     factory_compression_defaults,
@@ -31,6 +32,8 @@ class TkUiStateMixin:
     default_output_dir: str
     app_settings: AppSettings
     capabilities: CapabilityReport
+    compression_defaults: CompressionDefaults
+    compression_default_vars: dict[str, tk.Variable]
 
     def initialize_ui_state(self) -> None:
         """画面全体で共有する Tk 変数を用途別に初期化する。
@@ -57,6 +60,19 @@ class TkUiStateMixin:
             play_startup_sound = APP_SETTINGS_DEFAULTS['play_startup_sound']
         if not isinstance(play_cleanup_sound, bool):
             play_cleanup_sound = APP_SETTINGS_DEFAULTS['play_cleanup_sound']
+
+        self.compression_defaults = compression_defaults
+        self.compression_default_vars = {}
+        for key, value in compression_defaults.items():
+            if isinstance(value, bool):
+                variable: tk.Variable = tk.BooleanVar(value=value)
+            elif isinstance(value, int):
+                variable = tk.IntVar(value=value)
+            elif isinstance(value, str):
+                variable = tk.StringVar(value=value)
+            else:
+                raise TypeError(f'Unsupported compression default type for {key!r}')
+            self.compression_default_vars[key] = variable
 
         # 入出力フォルダ関連。
         self.input_dir: tk.StringVar = tk.StringVar(value=self.default_input_dir)

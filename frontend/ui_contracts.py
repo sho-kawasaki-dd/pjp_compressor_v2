@@ -12,7 +12,7 @@ from tkinter import ttk
 from typing import Any, Callable, Protocol
 
 from backend.contracts import CapabilityReport
-from frontend.settings import AppSettings
+from frontend.settings import AppSettings, CompressionDefaults
 from frontend.ui_tkinter_widgets import CollapsibleSection
 
 
@@ -57,6 +57,10 @@ class CompressionRequestAppProtocol(Protocol):
     play_startup_sound: tk.BooleanVar
     play_cleanup_sound: tk.BooleanVar
     ui_language: tk.StringVar
+    compression_defaults: CompressionDefaults
+    compression_default_vars: dict[str, tk.Variable]
+    _compression_defaults_save_after_id: str | None
+    _compression_defaults_resetting: bool
     video_enabled: tk.BooleanVar
     video_codec: tk.StringVar
     video_av1_to_h264_compat: tk.BooleanVar
@@ -155,6 +159,9 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
     def after(self, ms: int, func: Callable[[], object] | None = None, *args: object) -> str | None:
         ...
 
+    def after_cancel(self, id: str) -> None:
+        ...
+
     def update_idletasks(self) -> None:
         ...
 
@@ -162,4 +169,10 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
         ...
 
     def _update_accordion_summaries(self) -> None:
+        ...
+
+    def _sync_compression_default_displays(self) -> None:
+        ...
+
+    def _sync_compression_setting_displays(self) -> None:
         ...

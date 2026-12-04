@@ -296,6 +296,19 @@ def test_app_settings_tab_is_built_with_sound_toggles(tk_regression_app) -> None
     assert app.play_cleanup_sound.get() is True
 
 
+def test_compression_defaults_form_is_independent_and_applies_immediately(tk_regression_app) -> None:
+    app, _input_dir, _output_dir = tk_regression_app
+
+    assert app.compression_defaults_section.winfo_exists()
+    assert app.compression_default_vars['pdf_dpi'] is not app.pdf_dpi
+    assert app.compression_default_vars['pdf_dpi'].get() == app.pdf_dpi.get()
+
+    app.compression_default_vars['pdf_dpi'].set(260)
+
+    assert app.pdf_dpi.get() == 260
+    assert app.dpi_val_label.cget('text') == '260'
+
+
 def test_compression_accordions_start_closed_and_preserve_widget_state(tk_regression_app) -> None:
     app, _input_dir, _output_dir = tk_regression_app
     sections = (

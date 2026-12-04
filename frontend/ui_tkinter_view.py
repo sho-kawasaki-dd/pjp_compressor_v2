@@ -14,6 +14,7 @@ from typing import Callable, Literal, Protocol, cast
 from backend.contracts import CapabilityReport
 from frontend.i18n import t
 from frontend.settings import (
+    CompressionDefaults,
     LONG_EDGE_PRESETS,
     PDF_LOSSY_DPI_RANGE,
     VIDEO_LONG_EDGE_CHOICES,
@@ -84,6 +85,8 @@ class TkUiViewMixin:
     video_preset: tk.StringVar
     video_audio_mode: tk.StringVar
     video_max_long_edge: tk.StringVar
+    compression_defaults: CompressionDefaults
+    compression_default_vars: dict[str, tk.Variable]
 
     choose_input: Callable[[], None]
     cleanup_input: Callable[[], None]
@@ -96,6 +99,8 @@ class TkUiViewMixin:
     _update_video_controls: Callable[[], None]
     _update_conversion_controls: Callable[[], None]
     _save_app_settings: Callable[[], bool]
+    _on_compression_default_changed: Callable[..., None]
+    _reset_compression_defaults: Callable[[], None]
     _choose_csv_path: Callable[[], None]
     start_compress: Callable[[], None]
     stop_compress: Callable[[], None]
@@ -140,6 +145,8 @@ class TkUiViewMixin:
     gs_lossless_lf: CollapsibleSection
     img_lf: CollapsibleSection
     video_options_section: CollapsibleSection
+    compression_default_avif_quality_scale: tk.Scale
+    compression_default_video_quality_scale: tk.Scale
     _native_lossy_widgets: list[tk.Widget]
     _native_png_quality_widgets: list[tk.Widget]
     dpi_val_label: ttk.Label
@@ -374,11 +381,461 @@ class TkUiViewMixin:
             foreground='gray',
         ).pack(fill='x', padx=10, pady=(0, 6))
 
+        self._build_compression_defaults_section(app_container)
+
         ttk.Label(
             app_container,
             text=t('app_copyright_notice'),
             foreground='gray',
         ).pack(anchor='e', padx=5, pady=(8, 0))
+
+    def _build_compression_defaults_section(self, parent: ttk.Frame) -> None:
+        """Create independent controls for the startup compression defaults."""
+        defaults_outer = ttk.LabelFrame(parent, text=t('section_compression_defaults'))
+        self.compression_defaults_section = defaults_outer
+        defaults_outer.pack(fill='x', padx=5, pady=(8, 4))
+        ttk.Label(
+            defaults_outer,
+            text=t('compression_defaults_note'),
+            foreground='gray',
+            wraplength=760,
+            justify='left',
+        ).pack(fill='x', padx=8, pady=(6, 2))
+        defaults_container = ttk.Frame(defaults_outer)
+        defaults_container.pack(fill='x', padx=5, pady=(2, 5))
+
+        pdf_frame = ttk.LabelFrame(defaults_container, text=t('section_pdf_settings'))
+        pdf_frame.pack(fill='x', padx=4, pady=3)
+        self._build_compression_default_pdf_controls(pdf_frame)
+
+        image_frame = ttk.LabelFrame(defaults_container, text=t('section_image_settings'))
+        image_frame.pack(fill='x', padx=4, pady=3)
+        self._build_compression_default_image_controls(image_frame)
+
+        video_frame = ttk.LabelFrame(defaults_container, text=t('section_video_settings'))
+        video_frame.pack(fill='x', padx=4, pady=3)
+        self._build_compression_default_video_controls(video_frame)
+
+        ttk.Button(
+            defaults_container,
+            text=t('btn_reset_compression_defaults'),
+            command=self._reset_compression_defaults,
+        ).pack(anchor='w', padx=4, pady=(5, 2))
+        self._sync_compression_default_displays()
+
+    def _compression_default_var(self, key: str) -> tk.Variable:
+        return self.compression_default_vars[key]
+
+    def _compression_default_string_var(self, key: str) -> tk.StringVar:
+        return cast(tk.StringVar, self._compression_default_var(key))
+
+    def _compression_default_int_var(self, key: str) -> tk.IntVar:
+        return cast(tk.IntVar, self._compression_default_var(key))
+
+    def _trace_compression_default(self, key: str) -> None:
+        self._compression_default_var(key).trace_add(
+            'write',
+            lambda *_args, changed_key=key: self._on_compression_default_changed(changed_key),
+        )
+
+    def _build_compression_default_pdf_controls(self, parent: ttk.LabelFrame) -> None:
+        engine_row = ttk.Frame(parent)
+        engine_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(engine_row, text=t('label_engine')).pack(side='left')
+        self.compression_default_pdf_engine_radios = []
+        for value, label_key in (('native', 'engine_native'), ('gs', 'engine_ghostscript')):
+            radio = ttk.Radiobutton(
+                engine_row,
+                text=t(label_key),
+                variable=self._compression_default_var('pdf_engine'),
+                value=value,
+            )
+            radio.pack(side='left', padx=(10, 5))
+            self.compression_default_pdf_engine_radios.append(radio)
+        self._trace_compression_default('pdf_engine')
+        if not self.capabilities.ghostscript_available:
+            self.compression_default_pdf_engine_radios[1].configure(state='disabled')
+            ttk.Label(
+                engine_row,
+                text=t('compression_defaults_ghostscript_unavailable'),
+                foreground='gray',
+            ).pack(side='left', padx=5)
+
+        mode_row = ttk.Frame(parent)
+        mode_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(mode_row, text=t('label_mode')).pack(side='left')
+        mode_var = self._compression_default_var('pdf_mode')
+        for value in ('lossy', 'lossless', 'both'):
+            ttk.Radiobutton(
+                mode_row,
+                text=t(f'pdf_mode.{value}'),
+                variable=mode_var,
+                value=value,
+            ).pack(side='left', padx=(10, 3))
+        self._trace_compression_default('pdf_mode')
+
+        self._compression_default_scale(
+            parent, 'label_dpi', 'pdf_dpi', PDF_LOSSY_DPI_RANGE[0], PDF_LOSSY_DPI_RANGE[1]
+        )
+        self._compression_default_scale(parent, 'label_jpeg_quality', 'pdf_jpeg_quality', 1, 100)
+        self._compression_default_scale(parent, 'label_png_quality', 'pdf_png_quality', 0, 100)
+        for key, label_key in (
+            ('pdf_ll_linearize', 'pdf_lossless.linearize'),
+            ('pdf_ll_object_streams', 'pdf_lossless.object_streams'),
+            ('pdf_ll_clean_metadata', 'pdf_lossless.clean_metadata'),
+            ('pdf_ll_recompress_streams', 'pdf_lossless.recompress_streams'),
+            ('pdf_ll_remove_unreferenced', 'pdf_lossless.remove_unreferenced'),
+        ):
+            variable = self._compression_default_var(key)
+            ttk.Checkbutton(parent, text=t(label_key), variable=variable).pack(anchor='w', padx=8, pady=1)
+            self._trace_compression_default(key)
+
+    def _build_compression_default_image_controls(self, parent: ttk.LabelFrame) -> None:
+        format_row = ttk.Frame(parent)
+        format_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(format_row, text=t('label_image_output_format')).pack(side='left')
+        self.compression_default_image_format_display = tk.StringVar()
+        self.compression_default_image_format_combo = ttk.Combobox(
+            format_row,
+            textvariable=self.compression_default_image_format_display,
+            state='readonly',
+            width=18,
+        )
+        self.compression_default_image_format_combo.pack(side='left', padx=(8, 0))
+        self.compression_default_image_format_combo.bind(
+            '<<ComboboxSelected>>', self._on_compression_default_image_format_selected
+        )
+        self._trace_compression_default('image_output_format')
+        if not self.capabilities.avif_available:
+            ttk.Label(
+                format_row,
+                text=t('capability_avif_unavailable'),
+                foreground='gray',
+            ).pack(side='left', padx=6)
+
+        self._compression_default_scale(parent, 'label_avif_quality', 'avif_quality', 0, 100)
+        if not self.capabilities.avif_available:
+            self.compression_default_avif_quality_scale.configure(state='disabled')
+        speed_row = ttk.Frame(parent)
+        speed_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(speed_row, text=t('label_avif_speed')).pack(side='left')
+        self.compression_default_avif_speed_combo = ttk.Combobox(
+            speed_row,
+            textvariable=self._compression_default_var('avif_speed'),
+            values=tuple(str(speed) for speed in range(11)),
+            state='readonly',
+            width=6,
+        )
+        self.compression_default_avif_speed_combo.pack(side='left', padx=(8, 0))
+        self._trace_compression_default('avif_speed')
+        include_png = self._compression_default_var('avif_include_png')
+        self.compression_default_avif_include_png_check = ttk.Checkbutton(
+            speed_row,
+            text=t('checkbox_avif_include_png'),
+            variable=include_png,
+        )
+        self.compression_default_avif_include_png_check.pack(side='left', padx=(12, 0))
+        self._trace_compression_default('avif_include_png')
+        if not self.capabilities.avif_available:
+            self.compression_default_avif_speed_combo.configure(state='disabled')
+            self.compression_default_avif_include_png_check.configure(state='disabled')
+
+        self._compression_default_scale(parent, 'label_jpg_quality', 'jpg_quality', 1, 100)
+        self._compression_default_scale(parent, 'label_png_quality', 'png_quality', 0, 100)
+        pngquant_row = ttk.Frame(parent)
+        pngquant_row.pack(fill='x', padx=5, pady=2)
+        pngquant = self._compression_default_var('use_pngquant')
+        self.compression_default_pngquant_check = ttk.Checkbutton(
+            pngquant_row,
+            text=t('checkbox_pngquant'),
+            variable=pngquant,
+        )
+        self.compression_default_pngquant_check.pack(side='left')
+        self._trace_compression_default('use_pngquant')
+        if not self.capabilities.pngquant_available:
+            self.compression_default_pngquant_check.configure(state='disabled')
+            ttk.Label(
+                pngquant_row,
+                text=t('note_pngquant_unavailable'),
+                foreground='gray',
+            ).pack(side='left', padx=8)
+
+    def _build_compression_default_video_controls(self, parent: ttk.LabelFrame) -> None:
+        enabled = self._compression_default_var('video_enabled')
+        self.compression_default_video_enable_check = ttk.Checkbutton(
+            parent,
+            text=t('checkbox_video_enable'),
+            variable=enabled,
+        )
+        self.compression_default_video_enable_check.pack(anchor='w', padx=8, pady=2)
+        self._trace_compression_default('video_enabled')
+
+        self._compression_default_scale(parent, 'label_video_quality', 'video_quality', 0, 100)
+
+        codec_row = ttk.Frame(parent)
+        codec_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(codec_row, text=t('label_video_codec')).pack(side='left')
+        available_codecs = {
+            codec: t(f'video_codec.{codec}')
+            for codec, available in (
+                ('libx264', self.capabilities.h264_encode_available),
+                ('libsvtav1', self.capabilities.av1_encode_available),
+            )
+            if available
+        }
+        self._compression_default_video_codec_labels = {
+            codec: t(f'video_codec.{codec}') for codec in ('libx264', 'libsvtav1')
+        }
+        self._compression_default_available_video_codecs = available_codecs
+        self.compression_default_video_codec_display = tk.StringVar()
+        self.compression_default_video_codec_combo = ttk.Combobox(
+            codec_row,
+            textvariable=self.compression_default_video_codec_display,
+            values=list(available_codecs.values()),
+            state='readonly',
+            width=24,
+        )
+        self.compression_default_video_codec_combo.pack(side='left', padx=(8, 0))
+        self.compression_default_video_codec_combo.bind(
+            '<<ComboboxSelected>>', self._on_compression_default_video_codec_selected
+        )
+        self._trace_compression_default('video_codec')
+        for _, available, reason_key in (
+            ('libx264', self.capabilities.h264_encode_available, 'capability_h264_unavailable'),
+            ('libsvtav1', self.capabilities.av1_encode_available, 'capability_av1_encode_unavailable'),
+        ):
+            if not available:
+                ttk.Label(codec_row, text=t(reason_key), foreground='gray').pack(side='left', padx=6)
+
+        preset_row = ttk.Frame(parent)
+        preset_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(preset_row, text=t('label_video_preset')).pack(side='left')
+        self.compression_default_video_preset_display = tk.StringVar()
+        self.compression_default_video_preset_combo = ttk.Combobox(
+            preset_row,
+            textvariable=self.compression_default_video_preset_display,
+            state='readonly',
+            width=12,
+        )
+        self.compression_default_video_preset_combo.pack(side='left', padx=(8, 0))
+        self.compression_default_video_preset_combo.bind(
+            '<<ComboboxSelected>>', self._on_compression_default_video_preset_selected
+        )
+        self._trace_compression_default('video_preset')
+
+        audio_row = ttk.Frame(parent)
+        audio_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(audio_row, text=t('label_video_audio')).pack(side='left')
+        self.compression_default_video_audio_display = tk.StringVar()
+        self.compression_default_video_audio_combo = ttk.Combobox(
+            audio_row,
+            textvariable=self.compression_default_video_audio_display,
+            values=list(self._video_audio_labels().values()),
+            state='readonly',
+            width=44,
+        )
+        self.compression_default_video_audio_combo.pack(side='left', padx=(8, 0))
+        self.compression_default_video_audio_combo.bind(
+            '<<ComboboxSelected>>', self._on_compression_default_video_audio_selected
+        )
+        self._trace_compression_default('video_audio_mode')
+
+        edge_row = ttk.Frame(parent)
+        edge_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(edge_row, text=t('label_video_long_edge')).pack(side='left')
+        self.compression_default_video_edge_display = tk.StringVar()
+        self.compression_default_video_edge_combo = ttk.Combobox(
+            edge_row,
+            textvariable=self.compression_default_video_edge_display,
+            values=list(self._video_long_edge_labels().values()),
+            state='readonly',
+            width=12,
+        )
+        self.compression_default_video_edge_combo.pack(side='left', padx=(8, 0))
+        self.compression_default_video_edge_combo.bind(
+            '<<ComboboxSelected>>', self._on_compression_default_video_edge_selected
+        )
+        self._trace_compression_default('video_max_long_edge')
+
+        if not (
+            self.capabilities.ffprobe_available
+            and (self.capabilities.h264_encode_available or self.capabilities.av1_encode_available)
+        ):
+            reason = t('capability_video_unavailable')
+            ttk.Label(parent, text=reason, foreground='gray').pack(anchor='w', padx=8, pady=2)
+            self.compression_default_video_enable_check.configure(state='disabled')
+            self.compression_default_video_quality_scale.configure(state='disabled')
+            for widget in (
+                self.compression_default_video_codec_combo,
+                self.compression_default_video_preset_combo,
+                self.compression_default_video_audio_combo,
+                self.compression_default_video_edge_combo,
+            ):
+                widget.configure(state='disabled')
+
+    def _compression_default_scale(
+        self,
+        parent: ttk.LabelFrame,
+        label_key: str,
+        key: str,
+        minimum: int,
+        maximum: int,
+    ) -> None:
+        row = ttk.Frame(parent)
+        row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(row, text=t(label_key)).pack(side='left')
+        value_label = ttk.Label(row, text=str(self._compression_default_var(key).get()), width=5)
+        value_label.pack(side='left', padx=5)
+        scale = tk.Scale(
+            row,
+            from_=minimum,
+            to=maximum,
+            orient='horizontal',
+            variable=self._compression_default_int_var(key),
+            command=lambda value: value_label.config(text=str(int(float(value)))),
+            length=260,
+            showvalue=False,
+            resolution=1,
+        )
+        scale.pack(side='left')
+        self._trace_compression_default(key)
+        setattr(self, f'compression_default_{key}_label', value_label)
+        setattr(self, f'compression_default_{key}_scale', scale)
+
+    def _on_compression_default_image_format_selected(self, _event=None) -> None:
+        selected = self.compression_default_image_format_display.get()
+        value = next(
+            (
+                key for key in ('original', 'avif')
+                if t(f'image_output_format.{key}') == selected
+            ),
+            'original',
+        )
+        self._compression_default_var('image_output_format').set(value)
+
+    def _on_compression_default_video_codec_selected(self, _event=None) -> None:
+        selected = self.compression_default_video_codec_display.get()
+        codec = next(
+            (
+                key for key, label in self._compression_default_video_codec_labels.items()
+                if label == selected
+            ),
+            'libx264',
+        )
+        self._compression_default_var('video_codec').set(codec)
+        preset_labels = self._preset_labels(codec)
+        preset_var = self._compression_default_var('video_preset')
+        if preset_var.get() not in preset_labels:
+            preset_var.set('medium')
+        self._sync_compression_default_displays()
+
+    def _on_compression_default_video_preset_selected(self, _event=None) -> None:
+        codec = self._compression_default_string_var('video_codec').get()
+        labels = self._preset_labels(codec)
+        selected = self.compression_default_video_preset_display.get()
+        preset = next((key for key, label in labels.items() if label == selected), 'medium')
+        self._compression_default_var('video_preset').set(preset)
+
+    def _on_compression_default_video_audio_selected(self, _event=None) -> None:
+        labels = self._video_audio_labels()
+        selected = self.compression_default_video_audio_display.get()
+        mode = next((key for key, label in labels.items() if label == selected), 'copy')
+        self._compression_default_var('video_audio_mode').set(mode)
+
+    def _on_compression_default_video_edge_selected(self, _event=None) -> None:
+        labels = self._video_long_edge_labels()
+        selected = self.compression_default_video_edge_display.get()
+        edge = next((key for key, label in labels.items() if label == selected), '0')
+        self._compression_default_var('video_max_long_edge').set(edge)
+
+    def _sync_compression_default_displays(self) -> None:
+        """Refresh labels and translated combobox values for the defaults form."""
+        for key in ('pdf_dpi', 'pdf_jpeg_quality', 'pdf_png_quality', 'avif_quality',
+                    'jpg_quality', 'png_quality', 'video_quality'):
+            label = getattr(self, f'compression_default_{key}_label', None)
+            if label is not None:
+                label.config(text=str(self._compression_default_var(key).get()))
+
+        image_formats = {'original': t('image_output_format.original')}
+        if self.capabilities.avif_available:
+            image_formats['avif'] = t('image_output_format.avif')
+        self.compression_default_image_format_combo.configure(values=list(image_formats.values()))
+        image_format = self._compression_default_string_var('image_output_format').get()
+        self.compression_default_image_format_display.set(
+            t(f'image_output_format.{image_format}')
+        )
+
+        codec = self._compression_default_string_var('video_codec').get()
+        codec_labels = self._compression_default_video_codec_labels
+        display_codec = codec
+        if codec not in self._compression_default_available_video_codecs:
+            display_codec = next(iter(self._compression_default_available_video_codecs), codec)
+        self.compression_default_video_codec_display.set(codec_labels.get(display_codec, display_codec))
+        preset_labels = self._preset_labels(codec)
+        self.compression_default_video_preset_combo.configure(values=list(preset_labels.values()))
+        preset = self._compression_default_string_var('video_preset').get()
+        self.compression_default_video_preset_display.set(preset_labels.get(preset, preset))
+        video_tools_available = self.capabilities.ffprobe_available and bool(
+            self._compression_default_available_video_codecs
+        )
+        self.compression_default_video_enable_check.configure(
+            state='normal' if video_tools_available else 'disabled'
+        )
+        self.compression_default_video_quality_scale.configure(
+            state='normal' if video_tools_available else 'disabled'
+        )
+        self.compression_default_video_codec_combo.configure(
+            state=(
+                'readonly'
+                if video_tools_available and self._compression_default_available_video_codecs
+                else 'disabled'
+            )
+        )
+        codec_available = codec in self._compression_default_available_video_codecs
+        self.compression_default_video_preset_combo.configure(
+            state='readonly' if video_tools_available and codec_available else 'disabled'
+        )
+        for combo in (
+            self.compression_default_video_audio_combo,
+            self.compression_default_video_edge_combo,
+        ):
+            combo.configure(state='readonly' if video_tools_available else 'disabled')
+
+        audio_labels = self._video_audio_labels()
+        audio = self._compression_default_string_var('video_audio_mode').get()
+        self.compression_default_video_audio_display.set(audio_labels.get(audio, audio))
+        edge_labels = self._video_long_edge_labels()
+        edge = self._compression_default_string_var('video_max_long_edge').get()
+        self.compression_default_video_edge_display.set(edge_labels.get(edge, edge))
+
+    def _sync_compression_setting_displays(self) -> None:
+        """Refresh compression-tab labels and translated comboboxes after default changes."""
+        self.dpi_val_label.config(text=str(self.pdf_dpi.get()))
+        self.jpeg_q_val_label.config(text=str(self.pdf_jpeg_quality.get()))
+        self.pdf_png_q_val_label.config(text=str(self.pdf_png_quality.get()))
+        self.jpg_quality_label.config(text=str(self.jpg_quality.get()))
+        self.png_quality_label.config(text=str(self.png_quality.get()))
+        self.avif_quality_value_label.config(text=str(self.avif_quality.get()))
+        self._image_output_display_var.set(t(f'image_output_format.{self.image_output_format.get()}'))
+
+        self._video_codec_display_var.set(
+            self._video_codec_labels.get(self.video_codec.get(), t(f'video_codec.{self.video_codec.get()}'))
+        )
+        self._video_preset_labels = self._preset_labels(self.video_codec.get())
+        self.video_preset_combo.configure(values=list(self._video_preset_labels.values()))
+        self._video_preset_display_var.set(
+            self._video_preset_labels.get(self.video_preset.get(), self.video_preset.get())
+        )
+        audio_labels = self._video_audio_labels()
+        self._video_audio_display_var.set(
+            audio_labels.get(self.video_audio_mode.get(), self.video_audio_mode.get())
+        )
+        edge_labels = self._video_long_edge_labels()
+        self._video_long_edge_display_var.set(
+            edge_labels.get(self.video_max_long_edge.get(), self.video_max_long_edge.get())
+        )
+        self._update_video_quality_label()
+        self._update_accordion_summaries()
 
     def _build_settings_tab(self):
         """設定タブ内に PDF・画像・動画の 3 セクションを並べる。"""

@@ -15,6 +15,7 @@ import pytest
 import frontend.i18n as i18n
 import frontend.ui_tkinter_controller as controller_module
 from backend.contracts import CapabilityReport, JobControl, ProgressEvent
+from frontend.settings import factory_compression_defaults
 from frontend.ui_tkinter_controller import TkUiControllerMixin
 
 
@@ -248,17 +249,24 @@ class ControllerHost(TkUiControllerMixin):
         self.destroyed = False
         self.defer_after = False
         self.pending_after: list[tuple[object, tuple]] = []
+        self.after_count = 0
+        self.cancelled_after_ids: list[str] = []
 
     def _update_accordion_summaries(self) -> None:
         return None
 
     def after(self, _ms, func=None, *args):
+        self.after_count += 1
+        after_id = f'after#{self.after_count}'
         if func is not None:
             if self.defer_after:
                 self.pending_after.append((func, args))
             else:
                 func(*args)
-        return None
+        return after_id
+
+    def after_cancel(self, _after_id):
+        self.cancelled_after_ids.append(_after_id)
 
     def update_idletasks(self):
         return None
@@ -439,6 +447,98 @@ def test_save_app_settings_passes_current_toggle_values(
         'play_startup_sound': False,
         'play_cleanup_sound': True,
     }
+
+
+def _configure_compression_defaults_host(host: ControllerHost) -> None:
+    defaults = factory_compression_defaults()
+    host.compression_defaults = defaults
+    host.compression_default_vars = {
+        key: DummyVar(value) for key, value in defaults.items()
+    }
+    for key in (
+        'pdf_ll_linearize',
+        'pdf_ll_object_streams',
+        'pdf_ll_clean_metadata',
+        'pdf_ll_recompress_streams',
+        'pdf_ll_remove_unreferenced',
+    ):
+        setattr(host, key, DummyVar(defaults[key]))
+    host._sync_compression_default_displays = lambda: None
+    host._sync_compression_setting_displays = lambda: None
+    host._update_pdf_controls = lambda: None
+    host._update_conversion_controls = lambda: None
+
+
+def test_compression_default_change_applies_and_debounces_save(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    host = ControllerHost(tmp_path)
+    _configure_compression_defaults_host(host)
+    host.defer_after = True
+    captured: list[dict[str, object]] = []
+
+    def fake_save_app_settings(**kwargs) -> bool:
+        captured.append(kwargs)
+        return True
+
+    monkeypatch.setattr(controller_module, 'save_app_settings', fake_save_app_settings)
+    host.jpg_quality.set(42)
+    host.compression_default_vars['pdf_dpi'].set(300)
+
+    host._on_compression_default_changed('pdf_dpi')
+
+    assert host.compression_defaults['pdf_dpi'] == 300
+    assert host.pdf_dpi.get() == 300
+    assert host.jpg_quality.get() == 42
+    assert host.pending_after[0][0].__name__ == '_save_compression_defaults'
+    assert captured == []
+
+    host.compression_default_vars['pdf_dpi'].set(320)
+    host._on_compression_default_changed('pdf_dpi')
+    assert host.cancelled_after_ids == ['after#1']
+    assert host.compression_defaults['pdf_dpi'] == 320
+    callback, args = host.pending_after[-1]
+    callback(*args)
+
+    assert captured[0]['compression_defaults']['pdf_dpi'] == 320
+
+
+def test_reset_compression_defaults_restores_factory_values(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    host = ControllerHost(tmp_path)
+    _configure_compression_defaults_host(host)
+    host.compression_default_vars['pdf_dpi'].set(300)
+    host.pdf_dpi.set(300)
+    captured: list[dict[str, object]] = []
+    monkeypatch.setattr(controller_module.messagebox, 'askyesno', lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(
+        controller_module,
+        'save_app_settings',
+        lambda **kwargs: captured.append(kwargs) or True,
+    )
+
+    host._reset_compression_defaults()
+
+    defaults = factory_compression_defaults()
+    assert host.compression_defaults == defaults
+    assert host.compression_default_vars['pdf_dpi'].get() == defaults['pdf_dpi']
+    assert host.pdf_dpi.get() == defaults['pdf_dpi']
+    assert captured[0]['compression_defaults'] == defaults
+
+
+def test_compression_defaults_save_failure_is_logged(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    host = ControllerHost(tmp_path)
+    host.compression_defaults = factory_compression_defaults()
+    monkeypatch.setattr(controller_module, 'save_app_settings', lambda **_kwargs: False)
+
+    assert host._save_compression_defaults() is False
+    assert any('保存できませんでした' in line for line in host.log_text.lines)
 
 
 def test_cleanup_input_skips_warning_sound_when_disabled(

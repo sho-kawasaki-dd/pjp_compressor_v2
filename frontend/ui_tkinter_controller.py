@@ -19,7 +19,13 @@ from backend.contracts import JobControl, ProgressEvent, VideoCompressionConfig
 from backend.settings import VIDEO_PRESET_DEFAULT_BY_CODEC
 from backend.orchestrator.job_lock import OutputLockError, acquire_output_lock
 from backend.orchestrator.job_runner import run_compression_request
-from frontend.settings import INPUT_DIR_CLEANUP_EXTENSIONS, OUTPUT_DIR_CLEANUP_EXTENSIONS, SOUNDS_DIR
+from frontend.settings import (
+    CompressionDefaults,
+    INPUT_DIR_CLEANUP_EXTENSIONS,
+    OUTPUT_DIR_CLEANUP_EXTENSIONS,
+    SOUNDS_DIR,
+    factory_compression_defaults,
+)
 from frontend.settings import save_app_settings
 from frontend.i18n import get_current_language, t
 from frontend.ui_contracts import DropEventProtocol, TkUiControllerHostProtocol
@@ -93,6 +99,115 @@ class TkUiControllerMixin:
             play_startup_sound=host.play_startup_sound.get(),
             play_cleanup_sound=host.play_cleanup_sound.get(),
         )
+
+    def _on_compression_default_changed(self, changed_key: str) -> None:
+        """Reflect changed defaults immediately and persist them after slider activity settles."""
+        host = self._controller_host()
+        if getattr(host, '_compression_defaults_resetting', False):
+            return
+
+        defaults = dict(host.compression_defaults)
+        defaults[changed_key] = host.compression_default_vars[changed_key].get()
+        host.compression_defaults = cast(CompressionDefaults, defaults)
+        self._apply_compression_defaults(host.compression_defaults, changed_key)
+
+        previous_after_id = getattr(host, '_compression_defaults_save_after_id', None)
+        if previous_after_id is not None:
+            host.after_cancel(previous_after_id)
+        host._compression_defaults_save_after_id = host.after(500, self._save_compression_defaults)
+
+    def _apply_compression_defaults(
+        self,
+        defaults: CompressionDefaults,
+        changed_key: str | None = None,
+    ) -> None:
+        """Apply startup defaults to current compression controls without touching running jobs."""
+        host = self._controller_host()
+        targets: dict[str, tk.Variable] = {
+            'pdf_engine': host.pdf_engine,
+            'pdf_mode': host.pdf_mode,
+            'pdf_dpi': host.pdf_dpi,
+            'pdf_jpeg_quality': host.pdf_jpeg_quality,
+            'pdf_png_quality': host.pdf_png_quality,
+            'pdf_ll_linearize': host.pdf_ll_linearize,
+            'pdf_ll_object_streams': host.pdf_ll_object_streams,
+            'pdf_ll_clean_metadata': host.pdf_ll_clean_metadata,
+            'pdf_ll_recompress_streams': host.pdf_ll_recompress_streams,
+            'pdf_ll_remove_unreferenced': host.pdf_ll_remove_unreferenced,
+            'image_output_format': host.image_output_format,
+            'avif_quality': host.avif_quality,
+            'avif_speed': host.avif_speed,
+            'avif_include_png': host.avif_include_png,
+            'jpg_quality': host.jpg_quality,
+            'png_quality': host.png_quality,
+            'use_pngquant': host.use_pngquant,
+            'video_enabled': host.video_enabled,
+            'video_quality': host.video_quality,
+            'video_codec': host.video_codec,
+            'video_preset': host.video_preset,
+            'video_audio_mode': host.video_audio_mode,
+            'video_max_long_edge': host.video_max_long_edge,
+        }
+        for key, variable in targets.items():
+            if changed_key is not None and key != changed_key:
+                continue
+            value = defaults[key]
+            if key == 'pdf_engine' and value == 'gs' and not host.capabilities.ghostscript_available:
+                continue
+            if key == 'image_output_format' and value == 'avif' and not host.capabilities.avif_available:
+                continue
+            if key == 'video_codec':
+                if value == 'libx264' and not host.capabilities.h264_encode_available:
+                    continue
+                if value == 'libsvtav1' and not host.capabilities.av1_encode_available:
+                    continue
+            variable.set(value)
+
+        host._sync_compression_setting_displays()
+        self._update_pdf_controls()
+        self._update_conversion_controls()
+
+    def _save_compression_defaults(self) -> bool:
+        """Persist the current startup defaults while preserving other app settings."""
+        host = self._controller_host()
+        host._compression_defaults_save_after_id = None
+        saved = save_app_settings(
+            language=host.ui_language.get(),
+            play_startup_sound=host.play_startup_sound.get(),
+            play_cleanup_sound=host.play_cleanup_sound.get(),
+            compression_defaults=dict(host.compression_defaults),
+        )
+        if not saved:
+            self._append_log(t('compression_defaults_save_failed'))
+        return saved
+
+    def _reset_compression_defaults(self) -> None:
+        """Confirm and restore factory compression defaults."""
+        host = self._controller_host()
+        if not messagebox.askyesno(
+            t('dlg_reset_compression_defaults_title'),
+            t('dlg_reset_compression_defaults_message'),
+            parent=cast(tk.Misc, host),
+        ):
+            return
+
+        previous_after_id = getattr(host, '_compression_defaults_save_after_id', None)
+        if previous_after_id is not None:
+            host.after_cancel(previous_after_id)
+        host._compression_defaults_save_after_id = None
+
+        defaults = factory_compression_defaults()
+        host._compression_defaults_resetting = True
+        try:
+            for key, value in defaults.items():
+                host.compression_default_vars[key].set(value)
+        finally:
+            host._compression_defaults_resetting = False
+
+        host.compression_defaults = defaults
+        host._sync_compression_default_displays()
+        self._apply_compression_defaults(defaults)
+        self._save_compression_defaults()
 
     def _update_pdf_controls(self) -> None:
         """選択中の PDF エンジンとモードに合わせて関連 UI を有効/無効化する。
