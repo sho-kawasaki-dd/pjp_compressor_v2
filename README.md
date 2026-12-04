@@ -3,8 +3,8 @@
 **Batch-compress PDF, JPEG, PNG, AVIF, and video files by folder — Windows GUI application.**
 フォルダ単位で PDF・JPEG・PNG・AVIF・動画ファイルを一括圧縮できる Windows GUI アプリケーションです。
 
-> AVIF and AV1 support is introduced in **v2.8.0**. Earlier releases may not include these features.
-> AVIF / AV1 対応は **v2.8.0** で追加されます。以前のリリースには含まれない場合があります。
+> AVIF and AV1 support is included in **v2.8.1**. v2.8.0 was not released.
+> AVIF / AV1 対応は **v2.8.1** に含まれます。v2.8.0 はリリースされていません。
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.13%2B-blue)](https://www.python.org/)

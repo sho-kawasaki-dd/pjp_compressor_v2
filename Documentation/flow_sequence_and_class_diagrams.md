@@ -10,7 +10,9 @@
 ```mermaid
 flowchart TD
     A[アプリ起動] --> A0[ui_catalogs.json から UI カタログと app_settings を読込]
-    A0 --> A1[detect_capabilities 実行
+    A0 --> A0b[compression_defaults を項目別に検証
+欠落・不正な項目は工場出荷値へ]
+    A0b --> A1[detect_capabilities 実行
 system 優先 / vendor fallback / 未検出を解決]
     A1 --> A2[CapabilityReport(source付き)でUI状態を制御]
     A2 --> A3[圧縮設定 / アプリ設定 / ログ の各タブを構築]
@@ -28,9 +30,14 @@ system 優先 / vendor fallback / 未検出を解決]
     C4 --> D
     C --> D[圧縮設定]
     D --> D1[画像出力形式・動画コーデック・互換変換を設定]
-    D1 --> D2[出力設定で debug_mode を選択 任意]
-    D2 --> D3[アプリ設定タブで効果音トグル変更 任意]
-    D3 --> D4[変更時は app_settings を JSON へ即時保存]
+    D1 --> D1a[詳細項目は CollapsibleSection で開閉
+閉じた見出しに現在値の要約を表示]
+    D1a --> D2[出力設定で debug_mode を選択 任意]
+    D2 --> D3[アプリ設定タブで効果音・圧縮初期値を変更 任意]
+    D3 --> D3a[圧縮初期値を圧縮設定タブへ即時反映
+表示と有効状態も同期]
+    D3a --> D4[app_settings.compression_defaults を
+約500ms後に JSON へ保存]
     D4 --> E[CompressionRequest を組み立て\n互換変換時は通常設定を実効値へ正規化]
     E --> F[run_compression_request 呼び出し]
     F --> G[run_compression_job 実行]
@@ -123,6 +130,7 @@ sequenceDiagram
 
     App->>Config: load_app_settings() / UIカタログ読込
     Config-->>App: app_settings + 表示カタログ
+    Note over Config,App: compression_defaults は項目ごとに検証し、不正・欠落項目は工場出荷値で補完
     App->>Cap: detect_capabilities()
     Cap->>Paths: resolve_ghostscript_executable() / resolve_pngquant_executable()
     Paths-->>Cap: ExternalToolResolution(system/bundled/unavailable)
@@ -131,6 +139,18 @@ sequenceDiagram
         App->>App: open_window.wav 再生
     end
     User->>App: 入力/出力フォルダ・圧縮設定
+    User->>App: アプリ設定タブで圧縮初期値を変更
+    App->>Ctrl: _on_compression_default_changed(key)
+    Ctrl->>App: 圧縮設定の Tk 変数へ即時反映
+    Ctrl->>App: 数値・Combobox・CRF・アコーディオン要約を同期
+    Note over Ctrl,Config: スライダー操作が止まってから約500ms後に保存
+    Ctrl->>Config: save_app_settings(compression_defaults=...)
+    Config-->>Ctrl: 保存結果
+    User->>App: 初期値を工場出荷状態へリセット（確認後）
+    App->>Ctrl: _reset_compression_defaults()
+    Ctrl->>App: 初期値・圧縮設定を工場出荷値へ反映
+    Ctrl->>Config: save_app_settings(compression_defaults=...)
+    Config-->>Ctrl: 保存結果
     User->>App: アプリ設定タブで効果音トグル変更
     App->>Config: save_app_settings()
     Config-->>App: 保存結果
@@ -254,16 +274,32 @@ classDiagram
         +debug_mode: BooleanVar
         +video_codec: StringVar
         +video_av1_to_h264_compat: BooleanVar
+        +compression_defaults: CompressionDefaults
+        +compression_default_vars: dict
         +start_compress()
         +cleanup_input()
         +cleanup_output()
         +_save_app_settings()
+        +_on_compression_default_changed()
+        +_apply_compression_defaults()
+        +_save_compression_defaults()
+        +_reset_compression_defaults()
         +log()
     }
 
     class FrontendSettings {
+        +factory_compression_defaults()
         +load_app_settings()
         +save_app_settings()
+    }
+
+    class CollapsibleSection {
+        +header
+        +content
+        +expanded
+        +set_summary(text)
+        +toggle()
+        +set_expanded(expanded)
     }
 
     class CapabilityDetector {
@@ -376,6 +412,8 @@ classDiagram
     App --> TkUiStateMixin : 状態初期化
     App --> TkUiViewMixin : 画面構築
     App --> TkUiControllerMixin : イベント処理
+    App *-- CollapsibleSection : 圧縮詳細の折りたたみ
+    App --> FrontendSettings : 圧縮初期値を反映・保存
     TkUiControllerMixin --> RequestMapper : DTO変換
     RequestMapper --> CompressionRequest : 生成
     App --> JobRunner : 圧縮要求

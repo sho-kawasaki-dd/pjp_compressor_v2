@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
+  <meta name="generator" content="pandoc 3.14" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>README</title>
   <style>
@@ -10,8 +10,18 @@
     ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
     */
     span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
     div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
     /* The extra [class] is a hack that increases specificity enough to
        override a similar rule in reveal.js */
@@ -22,7 +32,6 @@
       margin: 0 0.8em 0.2em -1.6em;
       vertical-align: middle;
     }
-    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
     /* CSS for syntax highlighting */
     html { -webkit-text-size-adjust: 100%; }
     pre > code.sourceCode { white-space: pre; position: relative; }
@@ -88,7 +97,27 @@
     code span.va { color: #19177c; } /* Variable */
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
-  </style>
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
   <link rel="stylesheet" href="./styles/github-markdown.css" />
   <!-- header.html -->
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, user-scalable=yes">
@@ -97,8 +126,8 @@
 <body>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#フォルダ一括圧縮アプリpdf画像対応版"
-id="toc-フォルダ一括圧縮アプリpdf画像対応版">フォルダ一括圧縮アプリ（PDF・画像対応版）</a>
+<li><a href="#フォルダ一括圧縮アプリpdf画像動画対応版"
+id="toc-フォルダ一括圧縮アプリpdf画像動画対応版">フォルダ一括圧縮アプリ（PDF・画像・動画対応版）</a>
 <ul>
 <li><a href="#関連ドキュメント"
 id="toc-関連ドキュメント">関連ドキュメント</a></li>
@@ -146,19 +175,27 @@ id="toc-年3月30日追記アプリ設定-効果音">2026年3月30日追記（�
 <li><a href="#年3月31日追記セキュリティと-zip-運用上限"
 id="toc-年3月31日追記セキュリティと-zip-運用上限">2026年3月31日追記（セキュリティと
 ZIP 運用上限）</a></li>
+<li><a href="#年5月19日追記zip出力モードと追加調整"
+id="toc-年5月19日追記zip出力モードと追加調整">2026年5月19日追記（ZIP出力モードと追加調整）</a></li>
 <li><a href="#フローチャートなど"
 id="toc-フローチャートなど">フローチャートなど</a></li>
 </ul></li>
-<li><a href="#ライセンス" id="toc-ライセンス">ライセンス</a></li>
+<li><a href="#ライセンス" id="toc-ライセンス">ライセンス</a>
+<ul>
+<li><a href="#同梱するサードパーティバイナリのソース提供"
+id="toc-同梱するサードパーティバイナリのソース提供">同梱するサードパーティバイナリのソース提供</a></li>
+</ul></li>
 <li><a href="#バージョン情報"
 id="toc-バージョン情報">バージョン情報</a></li>
 </ul></li>
 </ul>
 </nav>
 <h1
-id="フォルダ一括圧縮アプリpdf画像対応版">フォルダ一括圧縮アプリ（PDF・画像対応版）</h1>
-<p>PDF、JPG、PNGファイルを「フォルダ単位」で一括圧縮できるGUIアプリケーションです。
-PDF圧縮は Ghostscript（任意）またはネイティブエンジン（PyMuPDF +
+id="フォルダ一括圧縮アプリpdf画像動画対応版">フォルダ一括圧縮アプリ（PDF・画像・動画対応版）</h1>
+<p>PDF、JPG、PNG、AVIF、動画ファイルを「フォルダ単位」で一括圧縮できるGUIアプリケーションです。AVIF
+/ AV1 対応と圧縮設定の初期値は v2.8.1 に含まれます（v2.8.0
+はリリースされていません）。 PDF圧縮は
+Ghostscript（任意）またはネイティブエンジン（PyMuPDF +
 pikepdf）を利用し、画像はPillowによる品質指定圧縮、PNGはpngquant（不可逆）も選択可能です。さらに画像の一括リサイズ（手動指定
 /
 長辺指定、アスペクト比保持）にも対応し、並列処理で大量ファイルにも対応します。ネイティブ
@@ -179,6 +216,10 @@ PDF 非可逆圧縮では、PDF 内 PNG 系画像を PNG
 href="./flow_sequence_and_class_diagrams.html">フロー図、シーケンス図およびクラス図</a></li>
 <li>画面と処理の全体像（Markdown）: <a
 href="./flow_sequence_and_class_diagrams.md">flow_sequence_and_class_diagrams.md</a></li>
+<li>v2.7.0の変更点・ライセンス・公開前チェック: <a
+href="./release-notes-v2.7.0.md">Releaseノート</a></li>
+<li>v2.8.1の変更点: <a
+href="./release-notes-v2.8.1.md">Releaseノート</a></li>
 </ul>
 <h2 id="主な機能">主な機能</h2>
 <ul>
@@ -214,6 +255,9 @@ href="./flow_sequence_and_class_diagrams.md">flow_sequence_and_class_diagrams.md
 <ul>
 <li>JPG/PNGをPillowで圧縮（品質0-100）</li>
 <li>PNGをpngquantで不可逆圧縮（quality範囲自動設定）</li>
+<li>JPEGをAVIFへ出力（任意）。品質・速度を指定でき、PNGは別途ONにした場合のみ対象</li>
+<li>AVIF出力が元以上の容量になる場合は、元画像を維持</li>
+<li>AVIF→JPEG 互換変換（任意）。互換性を優先して容量が増えても出力</li>
 <li>CMYK 入力画像は保存や pngquant 前処理の前に RGB
 へ正規化し、単体画像圧縮でも色空間差による失敗を避ける</li>
 <li>画像リサイズ（任意）：
@@ -223,6 +267,35 @@ href="./flow_sequence_and_class_diagrams.md">flow_sequence_and_class_diagrams.md
 <li>アスペクト比保持の選択</li>
 <li>パフォーマンス最適化：幅/高さの入力は処理開始時に一度だけ数値化し、空欄・非数値は0に自動補正（入力時の逐次検証は行わずUIを軽量化）</li>
 </ul></li>
+</ul></li>
+<li>動画圧縮（ffmpeg / ffprobe が必要）
+<ul>
+<li>対象は
+<code>.mp4/.mov/.avi/.mkv/.webm/.wmv/.m4v</code>。出力コーデックはH.264（libx264）またはAV1（libsvtav1）を選択可能。H.265/HEVCはエンコード・デコードせず、HEVC映像streamを含む入力は元ファイルを維持</li>
+<li>PATH上のsystem <code>ffmpeg</code> / <code>ffprobe</code>
+を優先し、未検出時は <code>vendor/ffmpeg-windows/</code>
+の承認済みx264・SVT-AV1・dav1d版を利用する。gyan.dev full
+buildは使用・同梱しない</li>
+<li>AV1映像stream（副映像・カバーアートを含む）がある入力は、利用するffmpegに
+<code>libdav1d</code> または <code>libaom-av1</code>
+がある場合だけ通常圧縮を試みる。未対応・検出失敗時は安全側で元ファイルを維持し、その理由をログとCSVに記録する</li>
+<li>最初のカバーアート以外の本編映像、全音声・全字幕と、言語・トラック名・既定選択・音声レイアウト・チャプター・表示向き・対象メタデータを保持対象とする。追加映像・カバーアートは対象外</li>
+<li>音声の既定はコピー。MP4 へのコピー許可リストは AAC / MP3 / AC-3 /
+E-AC-3 / ALAC / FLAC で、Opus などそれ以外は該当トラックのみ AAC
+に変換してログに通知する。AAC
+指定は音質を変え、「音声なし」は全音声を削除する。MP4
+格納可否と再生機器の互換性は別</li>
+<li>HDR（iPhone の HDR 撮影を含む）・8bit
+超・映像なし・字幕変換が必要な形式・強制字幕・添付・未対応データストリームなどは元維持。MP4
+出力時は <code>tmcd</code> / <code>mebx</code> の削除を許容し、CSV
+備考に記録する</li>
+<li>H.264 / AV1 の通常圧縮は、保持条件を満たし元より小さい場合のみ MP4
+を配置する。AV1→H.264互換変換は容量が増えても検証済み出力を配置する</li>
+<li>AVIF→JPEG と AV1→H.264
+の互換変換は個別にON/OFFできる。いずれかがONなら、ONにした種類の対象ファイルだけを処理し、PDF・通常画像・対象外動画には触れない。対象外コピーはミラー設定がONの場合のみ行う</li>
+<li>互換変換による容量増加はログ・CSV・完了統計に反映し、合計が増えた場合は「増加」と表示する</li>
+<li>ジョブ内の入力候補同士の衝突を解消し、再実行時は同じ出力名で既存ファイルを上書きする。前回
+MP4、今回元維持という場合は古い MP4 が残る</li>
 </ul></li>
 <li>高速・安定
 <ul>
@@ -239,8 +312,7 @@ traversal・絶対パス・Windowsドライブ指定・symlink相当 entry
 <li>ThreadPoolExecutorによる並列処理</li>
 <li>出力設定の新オプション（既定OFF）:
 <ul>
-<li>「圧縮対象外のファイルを出力フォルダへコピー」をONにすると、未対応拡張子（<code>.pdf/.jpg/.jpeg/.png</code>
-以外）を入力フォルダの相対構造を保ったまま出力へコピー</li>
+<li>「圧縮対象外のファイルを出力フォルダへコピー」をONにすると、圧縮対象外のファイルを入力フォルダの相対構造を保ったまま出力へコピー</li>
 <li>ON時は、圧縮対象拡張子でも圧縮失敗したファイルをフォールバックとして元ファイルコピー</li>
 </ul></li>
 <li>ZIP処理の組み合わせ仕様（<code>ZIP展開してから圧縮</code> ×
@@ -266,7 +338,8 @@ PDF の非可逆段のみ標準出力へ詳細診断を出力。GUI のログタ
 <li>使いやすいUI
 <ul>
 <li>入力フォルダのドラッグ＆ドロップ</li>
-<li>ノートブックに <code>アプリ設定</code> タブを追加</li>
+<li><code>圧縮設定</code>・<code>出力設定</code>・<code>アプリ設定</code>・<code>ログ・進捗</code>
+の4タブ</li>
 <li>起動時効果音の ON/OFF を切り替え可能
 <ul>
 <li>対象は起動直後の <code>open_window.wav</code>
@@ -279,8 +352,13 @@ PDF の非可逆段のみ標準出力へ詳細診断を出力。GUI のログタ
 </ul></li>
 <li>効果音トグル状態を JSON に永続化し、再起動後も復元</li>
 <li>入出力フォルダのクリーンアップ（入力:
-.pdf/.jpg/.jpeg/.png/.zip、出力:
-.pdf/.jpg/.jpeg/.png/.csv。サブフォルダ含む）</li>
+.pdf/.jpg/.jpeg/.png/.avif/.zip と動画、出力: 同じ拡張子と
+.csv。サブフォルダ含む）。<strong>動画圧縮が無効でも動画は削除対象で、削除は取り消せません</strong></li>
+<li>「停止」またはアプリ終了で中断し、実行中の処理の終了を待つ。停止では部分集計を表示し、配置済みの成果物は残る</li>
+<li>アプリ内のジョブは同時に1件。動画は専用の単一ワーカー、画像・PDF
+は別ワーカーで処理する。動画の同時エンコード数の制限であり、CPU使用率の上限は保証しない</li>
+<li>出力フォルダ直下の隠し <code>.pjp_work/</code>
+にロックファイルと動画作業領域を作る。出力クリーンアップから除外され、別インスタンスを含む同一出力先の同時操作を防ぐ</li>
 <li>進捗バーと詳細ログ</li>
 <li>入力/出力フォルダの重なりを検知して自動リセット（警告とログを出力）</li>
 <li>PDFエンジンの状態表示（Ghostscript / PyMuPDF /
@@ -323,7 +401,7 @@ pikepdf）をラベルで表示（再検出はアプリケーション再起動�
 <li>必須: PyMuPDF・pikepdf（ネイティブPDF処理）</li>
 <li>必須: tkinterdnd2（ドラッグ＆ドロップ）</li>
 <li>任意: Ghostscript（PDF再蒸留）, pngquant（PNG不可逆圧縮）,
-pygame（サウンド再生）</li>
+pygame（サウンド再生）, ffmpeg / ffprobe（動画圧縮）</li>
 </ul>
 <p>依存検出の実装仕様:</p>
 <ul>
@@ -331,11 +409,20 @@ pygame（サウンド再生）</li>
 <ul>
 <li>Pythonモジュール: <code>fitz</code> / <code>pikepdf</code></li>
 <li>実行ファイル: <code>ghostscript</code> (<code>gswin64c</code> /
-<code>gswin32c</code> / <code>gs</code>) / <code>pngquant</code></li>
+<code>gswin32c</code> / <code>gs</code>) / <code>pngquant</code> /
+<code>ffmpeg</code> / <code>ffprobe</code></li>
 </ul></li>
 <li>検出結果は
 <code>CapabilityReport</code>（<code>backend/contracts.py</code>）としてUIへ反映されます。</li>
 <li>外部ツール未導入でもアプリは起動継続し、該当機能のみ無効化されます。</li>
+<li>動画には <code>ffmpeg</code> / <code>ffprobe</code>
+と選択したエンコーダー（<code>libx264</code> または
+<code>libsvtav1</code>）が必要です。互換変換には <code>libx264</code> と
+AV1 デコーダー（<code>libdav1d</code> または
+<code>libaom-av1</code>）が必要です。H.265/HEVC機能は提供しません。動画ツールの検出結果はキャッシュされ、再検出にはアプリの再起動が必要です。</li>
+<li>AVIF の入出力には Pillow の AVIF
+機能が必要です。利用できない環境では AVIF 出力と AVIF→JPEG
+互換変換を開始前に拒否します。</li>
 <li><code>pngquant</code> が未導入でも PDF
 ネイティブ非可逆圧縮は継続し、PDF 内 PNG 系画像だけが Pillow の 256
 色固定減色へフォールバックします。</li>
@@ -349,48 +436,43 @@ pygame（サウンド再生）</li>
 <p>カレントディレクトリを <code>pjp_compressor_v2</code>
 フォルダに設定してから次のコマンドを入力してください。</p>
 <div class="sourceCode" id="cb1"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m venv <span class="op">.</span><span class="fu">venv</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="op">.</span>\<span class="op">.</span><span class="fu">venv</span>\Scripts\Activate<span class="op">.</span><span class="fu">ps1</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pip install <span class="op">--</span>upgrade pip</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pip install Pillow pymupdf pikepdf tkinterdnd2 pygame</span></code></pre></div>
-<p>requirements.txt を利用する場合:</p>
-<div class="sourceCode" id="cb2"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m venv <span class="op">.</span><span class="fu">venv</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="op">.</span>\<span class="op">.</span><span class="fu">venv</span>\Scripts\Activate<span class="op">.</span><span class="fu">ps1</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pip install <span class="op">--</span>upgrade pip</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pip install <span class="op">-</span>r requirements<span class="op">.</span><span class="fu">txt</span></span></code></pre></div>
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>uv sync</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="op">.</span>\<span class="op">.</span><span class="fu">venv</span>\Scripts\Activate<span class="op">.</span><span class="fu">ps1</span></span></code></pre></div>
 <h2
 id="実行ファイル化pyinstaller-one-folder">実行ファイル化（PyInstaller /
 one-folder）</h2>
 <p>本プロジェクトは <code>compressor_launcher_tkinter.spec</code>
 を使った one-folder 配布を前提としています。</p>
-<p>事前に <code>pyinstaller</code>
-をインストールしてください（<code>requirements.txt</code>
-を使う場合は同時に導入されます）。</p>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pip install pyinstaller</span></code></pre></div>
-<div class="sourceCode" id="cb4"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m PyInstaller <span class="op">--</span>clean <span class="op">.</span>\compressor_launcher_tkinter<span class="op">.</span><span class="fu">spec</span></span></code></pre></div>
-<p>生成先は <code>dist/PDF_JPG_PNG_Compressor_v2.5.2/</code>
-です。配布時はこのフォルダ全体を渡してください。</p>
+<p><code>uv sync</code> で <code>pyinstaller</code> も導入されます。</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>uv run python <span class="op">-</span>m PyInstaller <span class="op">--</span>clean <span class="op">.</span>\compressor_launcher_tkinter<span class="op">.</span><span class="fu">spec</span></span></code></pre></div>
+<p>生成先は <code>dist/PDF_JPG_PNG_Compressor/</code>
+です。配布時はライセンス・対応ソースの確認後にこのフォルダ全体を渡してください。</p>
 <p>補足:</p>
 <ul>
 <li>one-folder 配布では
 <code>sounds/</code>、<code>images/</code>、<code>frontend/config_data/ui_catalogs.json</code>
-に加えて、存在する場合は <code>vendor/</code>
-も丸ごと同梱されます。</li>
+に加えて、存在する <code>vendor/</code>
+のファイルを同梱します。<code>ffmpeg-windows/</code>
+がある場合は配布マニフェストとのバイナリSHA256一致を検証します。</li>
 <li>UI の表示用カタログと <code>app_settings</code> は JSON
 から読み込むため、spec を介さず独自ビルドする場合も
 <code>frontend/config_data/</code> を配布物へ含めてください。</li>
 <li><code>vendor/</code>
-が無い状態でもビルドは継続します。その場合、配布物は system PATH 上の
-Ghostscript / pngquant のみを利用します。</li>
+が無い状態でもビルドは継続します。その場合、外部ツールは system PATH
+上のもののみを利用します。</li>
+<li>インストーラを既存アプリと分離して検証する場合、ISCC に
+<code>/DMyAppSourceDir=...</code>、一意の
+<code>/DMyAppId=...</code>、<code>/DMyAppSkipShortcuts</code>
+を指定できます。<code>/O</code> で別の出力先を指定し、インストール時の
+<code>/DIR</code>
+にも未使用の専用フォルダを指定してください。これらを省略した通常ビルドでは従来のソース・AppId・ショートカット設定が使われます。</li>
 </ul>
 <p>外部ツールの探索順:</p>
 <ul>
-<li>Ghostscript / pngquant は常に <code>system PATH</code>
-を先に探索し、見つからない場合だけ <code>vendor/</code> 配下の bundled
-版へフォールバックします。</li>
+<li>Ghostscript / pngquant / ffmpeg / ffprobe は
+<code>system PATH</code> を先に探索し、見つからない場合だけ
+<code>vendor/</code> 配下の bundled 版へフォールバックします。</li>
 <li>どちらにも無い場合、UI には <code>system</code> /
 <code>bundled</code> / <code>未検出</code>
 のいずれかが表示されます。</li>
@@ -404,11 +486,24 @@ PDF を出力側へ維持します。</li>
   Ghostscript-windows/
     bin/gswin64c.exe
   pngquant-windows/
-    pngquant/pngquant.exe</code></pre>
+    pngquant/pngquant.exe
+  ffmpeg-windows/
+    bin/ffmpeg.exe
+    bin/ffprobe.exe
+    licenses/</code></pre>
 <p>ライセンス確認:</p>
 <ul>
 <li><code>vendor/</code> に同梱する Ghostscript / pngquant
 の再配布条件とライセンス確認は利用者側の責務です。</li>
+<li>gyan.dev <code>9.0.2-full_build</code>
+はlibx265/HEVC対応のため承認対象外であり、利用・梱包しません。承認対象は<a
+href="./ffmpeg-x264-av1-candidate-manifest.json">マニフェスト</a>に記載した
+FFmpeg 9.0.2（x264・SVT-AV1・dav1d）ビルドだけです。</li>
+<li><strong>動画ツールの再配布は限定承認済みです。</strong>
+対象ビルドのSHA256、対応ソース、ライセンス、ビルド情報を確認し、FFmpeg・x264・SVT-AV1・dav1dの対応ソースと付属表示をインストーラーと同じ
+GitHub Release
+に掲載します。承認はプロジェクト上の判断であり、法的助言や第三者権利の保証ではありません。詳細は<a
+href="./ffmpeg-distribution-audit.md">配布監査記録</a>を参照してください。</li>
 </ul>
 <p>PowerShell スクリプト経由で実行する場合:</p>
 <ul>
@@ -431,7 +526,9 @@ macOS: <code>brew install ghostscript</code> / Ubuntu/Debian:
 を置いていても system 版が優先されます。</li>
 <li>bundled 版を使わせたい場合は system PATH
 から対象ツールを外し、上記の <code>vendor/</code>
-配置規約に従って同梱してください。</li>
+配置規約に従って同梱してください。FFmpeg
+は承認対象ビルドのみで、PyInstaller と <code>vendor_zip.ps1</code>
+がマニフェスト照合を行います。</li>
 </ul>
 <h2 id="使い方手順">使い方（手順）</h2>
 <ol type="1">
@@ -442,8 +539,10 @@ macOS: <code>brew install ghostscript</code> / Ubuntu/Debian:
 <li>必要なら <code>アプリ設定</code>
 タブで、起動時効果音とクリーンアップ確認時効果音の ON/OFF
 を切り替えます。</li>
-<li>圧縮設定を行います（PDFエンジン選択、必要に応じてネイティブ/GS各設定、画像品質、リサイズ）。</li>
-<li>圧縮を開始します（ZIP自動展開、進捗表示、CSVログ出力）。必要に応じて「圧縮対象外のファイルを出力フォルダへコピー」をONにします（既定はOFF）。
+<li><code>圧縮設定</code> タブで
+PDF・画像・動画を設定し、<code>出力設定</code> タブで
+CSV・ZIP・ミラーコピーを設定します。</li>
+<li>圧縮を開始します。必要に応じて「圧縮対象外のファイルを出力フォルダへコピー」をONにします（既定はOFF）。「停止」で処理を中断できます。
 <ul>
 <li>WeasyPrint 由来 PDF などで PyMuPDF
 の画像再圧縮が効いているか確認したい場合は、「デバッグモードで出力」をONにすると標準出力へ画像
@@ -639,15 +738,18 @@ PDF/Pillow/pngquant/無処理）、元サイズ、出力サイズ、削減量、
 </ul></li>
 <li>Q: クリーンアップで何が削除されますか？
 <ul>
-<li>A: 入力フォルダは .pdf/.jpg/.jpeg/.png/.zip、出力フォルダは
-.pdf/.jpg/.jpeg/.png/.csv
-が対象です。サブフォルダ内の該当ファイルも削除されます。取り消し不可のため慎重に実行してください。</li>
+<li>A: 入力は <code>.pdf/.jpg/.jpeg/.png/.zip</code> と
+<code>.mp4/.mov/.avi/.mkv/.webm/.wmv/.m4v</code>、出力はそれらと
+<code>.csv</code>
+が対象です。動画設定が無効でも、サブフォルダ内を含めて削除されます。出力の
+<code>.pjp_work/</code>
+は対象外です。<strong>削除は取り消せないため慎重に実行してください。</strong></li>
 </ul></li>
 <li>Q:
 「圧縮対象外のファイルを出力フォルダへコピー」をONにすると何が起きますか？
 <ul>
-<li>A: 未対応拡張子（<code>.pdf/.jpg/.jpeg/.png</code>
-以外）を入力と同じ相対フォルダ構造で出力先へコピーします。加えて、圧縮対象拡張子でも圧縮に失敗したファイルはフォールバックとして元ファイルを出力先へコピーします。</li>
+<li>A:
+圧縮対象外のファイルを入力と同じ相対フォルダ構造で出力先へコピーします。加えて、圧縮に失敗したファイルはフォールバックとして元ファイルをコピーします。動画の保持条件・サイズ理由による元維持は、この設定がOFFでも実行します。</li>
 </ul></li>
 <li>Q:
 ZIP展開オプションをONにしたとき、入力フォルダ内のZIPはどうなりますか？
@@ -712,14 +814,14 @@ GUI 回帰です。フォルダ選択、D&amp;D、CSV
 </ul></li>
 </ul>
 <p>推奨実行コマンド:</p>
-<div class="sourceCode" id="cb6"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pytest <span class="op">-</span>m <span class="st">&quot;unit or integration&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pytest <span class="op">-</span>m <span class="st">&quot;unit or integration&quot;</span></span></code></pre></div>
 <p>通常の開発確認と CI は上記を使用してください。</p>
-<div class="sourceCode" id="cb7"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pytest <span class="op">-</span>m regression</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pytest <span class="op">-</span>m regression</span></code></pre></div>
 <p>GUI を含む回帰確認は必要時のみ実行してください。</p>
-<div class="sourceCode" id="cb8"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pytest</span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m pytest</span></code></pre></div>
 <p>すべてのテストをまとめて実行する場合は上記です。</p>
 <p>注意:</p>
 <ul>
@@ -1047,6 +1149,42 @@ DPI、長時間ハングする外部ツール呼び出しに対して、失敗�
 の現実的な運用上限はコード上限の 1 GB ではなく、実サイズ 300 MB から 500
 MB 程度を標準目安とする方が安定、という判断を README
 に明記しました。</p>
+<h3
+id="年5月19日追記zip出力モードと追加調整">2026年5月19日追記（ZIP出力モードと追加調整）</h3>
+<ul>
+<li><code>.github/prompts/plan-zipOutputMode.prompt.md</code>
+の内容に沿って、ZIP入力を展開した後の出力形式をフォルダ / ZIP
+で切り替える ZIP 出力モードを追加</li>
+<li><code>backend/contracts.py</code> の <code>CompressionRequest</code>
+に <code>zip_output_enabled</code>
+を追加し、<code>frontend/ui_tkinter_state.py</code>、<code>frontend/ui_tkinter_mapper.py</code>、<code>backend/orchestrator/job_runner.py</code>
+まで同一フラグを伝搬するように整理</li>
+<li><code>frontend/ui_tkinter_view.py</code> の出力設定に「展開した ZIP
+の出力を ZIP に戻す」トグルを追加し、<code>extract_zip</code> が OFF
+のときは UI 上で無効化して値も自動で OFF に戻すように変更</li>
+<li>ZIP 再生成は <code>backend/core/archive_utils.py</code> の helper
+で相対パスを保ったまま archive
+化し、成功後に対象フォルダを削除するように整理</li>
+<li>ZIP出力時は mirror 圧縮で残る非圧縮対象ファイルも再生成 ZIP
+に含め、元の入力 ZIP は別コピーしないように変更</li>
+<li>CSV は既存互換を優先して <code>zip::path</code> と
+<code>zip_stem/internal/path</code>
+系の内部表現を維持し、<code>ZIP再生成</code>
+はログで補足する形に整理</li>
+<li><code>tests/unit/test_contracts.py</code>、<code>tests/unit/test_ui_tkinter_mapper.py</code>、<code>tests/integration/test_job_runner.py</code>、<code>tests/regression/test_tkinter_regression.py</code>
+を更新し、request 伝搬、ZIP 再生成、mirror 併用、入力不変性を固定</li>
+<li>その後の追加調整として、<code>extract_zip</code> OFF 時の ZIP
+出力トグル無効化、<code>frontend/settings.py</code>
+の出力クリーンアップ対象に <code>.zip</code>
+を追加、<code>backend/core/file_ops.py</code> の削除対象確認を unit test
+で固定した</li>
+</ul>
+<p>今回の追記では、ZIP 出力モードの本体実装だけでなく、UI
+の依存関係、入力値の正規化、クリーンアップ対象、GUI 回帰の 3
+軸化まで含めて、一連の挙動として追跡しやすく整理しました。特に
+<code>extract_zip</code> が OFF の場合は ZIP 出力が no-op になるように
+UI と mapper を揃え、利用者が見た状態と backend の request
+がずれないようにしています。</p>
 <h3 id="フローチャートなど">フローチャートなど</h3>
 <p>こちらのドキュメントを参照してください:</p>
 <ul>
@@ -1057,6 +1195,31 @@ href="./flow_sequence_and_class_diagrams.md">flow_sequence_and_class_diagrams.md
 </ul>
 <h2 id="ライセンス">ライセンス</h2>
 <p>このアプリケーションは自由に改変・利用可能です。ご利用環境に応じた依存関係のライセンス条項に従ってください。</p>
+<p>Copyright (C) 2026 Kawasaki Sho</p>
+<h3
+id="同梱するサードパーティバイナリのソース提供">同梱するサードパーティバイナリのソース提供</h3>
+<p>Ghostscript、pngquant、FFmpeg
+のバイナリをインストーラーに含めるリリースでは、対応するソースアーカイブをインストーラーと同じ
+GitHub Release
+に別アセットとして掲載する方針です。対象ファイルは次のとおりです。</p>
+<ul>
+<li><code>libimagequant-main.zip</code> — libimagequant（pngquant
+の依存ライブラリ）</li>
+<li><code>pngquant-main.zip</code> — pngquant</li>
+<li><code>x264-source.tar.gz</code> — 承認対象の FFmpeg
+ビルドに使用したx264ソース</li>
+<li><code>svt-av1-source.tar.gz</code> — 承認対象の FFmpeg
+ビルドに使用したSVT-AV1 4.0.0ソース</li>
+<li><code>dav1d-source.tar.gz</code> — 承認対象の FFmpeg
+ビルドに使用したdav1d 1.5.3ソース</li>
+<li><code>ghostpdl-10.08.0.tar.gz</code> — Ghostscript</li>
+<li><code>ffmpeg-source.tar.gz</code> — 承認対象の FFmpeg n9.0.2
+ソース</li>
+</ul>
+<p>AV1対応FFmpeg承認ビルドを含むリリースでは、4つの対応ソースアーカイブ、必要なライセンス文・ビルド記録をインストーラーと同じ
+GitHub Release
+に掲載します。ダウンロード可能な状態であり、バイナリと対応ソースがマニフェストのSHA256に一致することを確認します。この承認はプロジェクト上の判断であり、法的助言や第三者権利の保証ではありません。詳細は<a
+href="./ffmpeg-distribution-audit.md">配布物の調査記録</a>を参照してください。</p>
 <h2 id="バージョン情報">バージョン情報</h2>
 <ul>
 <li>バージョン: 1.0.0
@@ -1252,8 +1415,7 @@ Docstring と inline comment を追加</li>
 <li>Ghostscript / pngquant の外部ツール探索を system 優先・bundled
 fallback・未検出の共通 resolver に統一</li>
 <li>bundled 配置の <code>vendor/</code> を PyInstaller one-folder
-配布へ条件付きで同梱し、ビルドスクリプトでは vendor
-不在時も警告のみで継続</li>
+配布へ条件付きで同梱し、FFmpegは承認マニフェストと照合</li>
 <li>Ghostscript 実行失敗時は対象 PDF
 をスキップして元ファイルを維持し、ジョブ全体は継続するよう整理</li>
 <li>pngquant は通常 PNG と PDF 内 PNG の両方で source
@@ -1262,9 +1424,64 @@ fallback・未検出の共通 resolver に統一</li>
 に更新し、起動時ログにも検出結果を出すようにした</li>
 </ul></li>
 </ul></li>
+<li>バージョン: 2.6.1
+<ul>
+<li>リリース日: 2026年4月27日</li>
+<li>主な変更点:
+<ul>
+<li><code>scripts/get_version.py</code> を追加し、バージョン番号を
+pyproject.toml から一元管理するようにした</li>
+<li><code>pjp_compressor.iss</code>
+に記述を追加し、インストーラーでインストールする際に、既存の
+<code>_internal/</code>を削除するようにした</li>
+</ul></li>
+</ul></li>
+<li>バージョン: 2.6.2
+<ul>
+<li>リリース日: 2026年5月19日</li>
+<li>主な変更点:
+<ul>
+<li><code>frontend/i18n.py</code> と
+<code>frontend/config_data/locales/ja.json</code> / <code>en.json</code>
+を追加し、UI 表示文字列をロケールキー経由で切り替えられるようにした</li>
+<li><code>frontend/settings.py</code> と
+<code>frontend/config_data/ui_catalogs.json</code>
+に言語設定を追加し、次回起動時に反映される UI 多言語対応を実装した</li>
+<li>ZIP 展開後の出力形式を ZIP 入力由来の成果物に限ってフォルダ / ZIP
+で切り替えられるようにし、再生成 ZIP に mirror
+圧縮で残る非圧縮対象も含めるようにした</li>
+<li>ZIP 出力時は元の入力 ZIP
+を出力フォルダへ別コピーしないように整理し、既存 CSV
+の互換性を維持したままログを調整した</li>
+</ul></li>
+</ul></li>
+<li>バージョン: 2.6.3
+<ul>
+<li>リリース日: 2026年5月20日</li>
+<li>主な変更点:
+<ul>
+<li>controller の状態更新をログ本文依存から <code>ProgressEvent</code>
+ベースへ整理し、<code>_append_log()</code>
+の日本語部分一致判定を撤去した</li>
+<li>cleanup 呼び出し境界を安定したキー渡しへ変更し、backend
+側でロケールを解決する形へ整理した</li>
+<li>image / PDF / worker のログ結果メッセージと message
+合成を整え、ログ多言語化の責務分離を維持しやすくした</li>
+<li>関連する unit / integration テストを更新し、ログ文言の変更で UI
+状態更新が壊れないことを固定した</li>
+</ul></li>
+</ul></li>
+<li>バージョン: 2.7.0
+<ul>
+<li>ビルド日: 2026年11月2日</li>
+<li>動画圧縮、4タブ構成、停止ボタン、出力先の排他制御を追加</li>
+<li><strong>入力クリーンアップに動画ファイルを追加</strong>。動画圧縮の設定に関係なく、対象フォルダとそのサブフォルダの動画が取り消し不可で削除される</li>
+<li>FFmpeg x264-only の限定再配布を承認し、同梱・fallback
+と対応ソースの同一Release掲載を有効化</li>
+</ul></li>
 </ul>
 <hr />
-<p>2026年4月25日 株式会社京都ダイケンビルサービス 千總本社ビル設備
-川﨑　翔</p>
+<p>2026年5月18日 株式会社京都ダイケンビルサービス 千總本社ビル設備
+川﨑　翔 (IKinoCore)</p>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # フォルダ一括圧縮アプリ（PDF・画像・動画対応版）
 
-PDF、JPG、PNG、AVIF、動画ファイルを「フォルダ単位」で一括圧縮できるGUIアプリケーションです。AVIF / AV1 対応は v2.8.0 で追加されます。
+PDF、JPG、PNG、AVIF、動画ファイルを「フォルダ単位」で一括圧縮できるGUIアプリケーションです。AVIF / AV1 対応と圧縮設定の初期値は v2.8.1 に含まれます（v2.8.0 はリリースされていません）。
 PDF圧縮は Ghostscript（任意）またはネイティブエンジン（PyMuPDF + pikepdf）を利用し、画像はPillowによる品質指定圧縮、PNGはpngquant（不可逆）も選択可能です。さらに画像の一括リサイズ（手動指定 / 長辺指定、アスペクト比保持）にも対応し、並列処理で大量ファイルにも対応します。ネイティブ PDF 非可逆圧縮では、PDF 内 PNG 系画像を PNG のまま減色圧縮でき、WeasyPrint 由来の soft mask 付き透過画像も透過を保ったまま再圧縮できます。加えて、PDF 埋め込み画像と単体画像ファイルの両方で CMYK 画像を ICC プロファイル優先で RGB へ正規化するため、黒潰れや保存時のモード不整合を起こしにくくしました。
 
 本アプリはフロントエンド/バックエンド分離構成で、起動は `compressor_launcher_tkinter.py` → `frontend/bootstrap.py` → `frontend/ui_tkinter.py` の順で行います。圧縮処理は `backend` 配下の契約・オーケストレータ経由で実行されます。
@@ -10,7 +10,7 @@ PDF圧縮は Ghostscript（任意）またはネイティブエンジン（PyMuP
 - 画面と処理の全体像（HTML）: [フロー図、シーケンス図およびクラス図](./flow_sequence_and_class_diagrams.html)
 - 画面と処理の全体像（Markdown）: [flow_sequence_and_class_diagrams.md](./flow_sequence_and_class_diagrams.md)
 - v2.7.0の変更点・ライセンス・公開前チェック: [Releaseノート](./release-notes-v2.7.0.md)
-- v2.8.0の変更点: [Releaseノート](./release-notes-v2.8.0.md)
+- v2.8.1の変更点: [Releaseノート](./release-notes-v2.8.1.md)
 
 ## 主な機能
 

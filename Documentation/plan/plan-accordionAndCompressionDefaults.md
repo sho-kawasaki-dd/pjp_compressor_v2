@@ -116,20 +116,20 @@
 
 v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も v2.7.0 が最新）。v2.8.0 の文書・表示を v2.8.1 に統合する。
 
-- [ ] 4-1. バージョン表記を更新する。
+- [x] 4-1. バージョン表記を更新する。
   - [pyproject.toml](../../pyproject.toml) `version = "2.8.1"`、[uv.lock](../../uv.lock) のプロジェクト自身のバージョン（`uv lock` で更新し、差分がバージョン行だけであることを確認）。
   - [ja.json](../../frontend/config_data/locales/ja.json)・[en.json](../../frontend/config_data/locales/en.json) の `app_title`（`v2.8.1`）。
   - インストーラーのバージョンは [compressor_launcher.ps1](../../compressor_launcher.ps1) が `pyproject.toml` から渡すため、[pjp_compressor.iss](../../pjp_compressor.iss) の変更は不要（確認のみ）。
-- [ ] 4-2. リリースノートを `git mv Documentation/release-notes-v2.8.0.md Documentation/release-notes-v2.8.1.md` で改名し、見出しを `v2.8.1` に変える。次を追記する。
+- [ ] 4-2. リリースノートを `git mv Documentation/release-notes-v2.8.0.md Documentation/release-notes-v2.8.1.md` で改名し、見出しを `v2.8.1` に変える。次を追記する。（検証状況の最終更新はフェーズ5完了後）
   - 「圧縮設定のアコーディオン化」と「アプリ設定タブでの圧縮設定の初期値」（保存先・即時反映・リセット・互換変換スイッチが常時表示であること）。
   - 「v2.8.0 は公開されず、v2.8.1 に含まれる」旨。
   - 末尾の「検証状況」を、フェーズ5の結果に基づいて更新する。
-- [ ] 4-3. 文書内の v2.8.0 の言及を v2.8.1 に更新する。
+- [x] 4-3. 文書内の v2.8.0 の言及を v2.8.1 に更新する。
   - [README.md](../../README.md)（6〜7行目）、[Documentation/README.md](../README.md)（3行目と13行目のリンク）。
   - [Documentation/README.html](../README.html) は [pandoc_script.txt](../pandoc_script.txt) の手順で再生成する。
   - [plan-avifAv1Support.md](./plan-avifAv1Support.md) の 9-1 を「v2.8.1 としてリリースする（v2.8.0 は見送り）」に書き換え、変更履歴に記録する。リリースノートのリンク先も改名後のパスにする。
-- [ ] 4-4. [flow_sequence_and_class_diagrams.md](../flow_sequence_and_class_diagrams.md) に、初期値の読み込み・保存の流れと `CollapsibleSection` を追記し、HTML を再生成する。
-- [ ] 4-5. **リリース時の手順**（実装・検証後、v2.8.1 のリリース作業として行う）。
+- [x] 4-4. [flow_sequence_and_class_diagrams.md](../flow_sequence_and_class_diagrams.md) に、初期値の読み込み・保存の流れと `CollapsibleSection` を追記し、HTML を再生成する。
+- [ ] 4-5. **リリース時の手順**（実装・検証後、v2.8.1 のリリース作業として別途実施する）。
   1. `compressor_launcher.ps1` で PyInstaller ビルドとインストーラー（`PDF_JPG_PNG_Compressor-v2.8.1-Setup.exe`）を作る。
   2. ライセンス文書・FFmpeg マニフェストの照合を確認する（既存手順。[ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md)）。
   3. GitHub Release `v2.8.1` に、インストーラーと**対応ソースアーカイブ**を別アセットとして添付する。対象は監査記録の掲載方針（[ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md) の「GitHub Releases での対応ソース掲載方針」）のとおり、`ffmpeg-source.tar.gz`、`x264-source.tar.gz`、`svt-av1-source.tar.gz`、`dav1d-source.tar.gz`、`ghostpdl-10.08.0.tar.gz`、`pngquant-main.zip`、`libimagequant-main.zip`。
@@ -175,6 +175,7 @@ v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も 
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-05 | フェーズ4-1・4-3・4-4を実装し、4-2のリリースノートを更新。検証状況の最終更新はフェーズ5後、タグ・GitHub Release・配布アセットは4-5のとおりリリース時まで保留 |
 | 2026-12-05 | フェーズ2を実装。アコーディオン4領域・互換変換スイッチの常時表示・値連動要約を追加。関連テスト53件成功 |
 | 2026-12-05 | フェーズ1を実装。圧縮初期値の既定値・検証・保存保持と Tk 状態への反映を追加 |
 | 2026-12-05 | 初版を作成。アコーディオン4か所、初期値の範囲、v2.8.0 を見送り v2.8.1 でリリースする方針を確定 |
