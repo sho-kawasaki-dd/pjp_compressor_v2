@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
-from typing import Callable, Protocol, cast
+from typing import Callable, Literal, Protocol, cast
 
 from backend.contracts import CapabilityReport
 from frontend.i18n import t
@@ -20,6 +20,7 @@ from frontend.settings import (
     VIDEO_PRESET_CHOICES,
 )
 from frontend.ui_tkinter_mapper import quality_to_crf
+from frontend.ui_tkinter_widgets import CollapsibleSection
 
 
 class _DndEntryProtocol(Protocol):
@@ -134,9 +135,11 @@ class TkUiViewMixin:
     pdf_engine_status_var: tk.StringVar
     native_frame: ttk.Frame
     gs_frame: ttk.Frame
-    lossy_lf: ttk.LabelFrame
-    native_lossless_lf: ttk.LabelFrame
-    gs_lossless_lf: ttk.LabelFrame
+    lossy_lf: CollapsibleSection
+    native_lossless_lf: CollapsibleSection
+    gs_lossless_lf: CollapsibleSection
+    img_lf: CollapsibleSection
+    video_options_section: CollapsibleSection
     _native_lossy_widgets: list[tk.Widget]
     _native_png_quality_widgets: list[tk.Widget]
     dpi_val_label: ttk.Label
@@ -418,6 +421,7 @@ class TkUiViewMixin:
         video_container = ttk.Frame(video_outer)
         video_container.pack(fill='x', padx=8, pady=(5, 8))
         self._build_video_section(video_container)
+        self._configure_accordion_summaries()
 
     @staticmethod
     def _video_audio_labels() -> dict[str, str]:
@@ -455,7 +459,14 @@ class TkUiViewMixin:
         self.video_enable_check.pack(side='left')
         self._compat_mode_widgets = getattr(self, '_compat_mode_widgets', [])
 
-        quality_row = ttk.Frame(parent)
+        self.video_options_section = CollapsibleSection(
+            parent,
+            t('label_video_compression_options'),
+        )
+        self.video_options_section.pack(fill='x', padx=5, pady=2)
+        video_options = self.video_options_section.content
+
+        quality_row = ttk.Frame(video_options)
         quality_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(quality_row, text=t('label_video_quality')).pack(side='left')
         self.video_quality_value_label = ttk.Label(quality_row, text='', width=14)
@@ -473,7 +484,7 @@ class TkUiViewMixin:
         self.video_quality_scale.pack(side='left')
         self._video_widgets.append(self.video_quality_scale)
 
-        codec_row = ttk.Frame(parent)
+        codec_row = ttk.Frame(video_options)
         codec_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(codec_row, text=t('label_video_codec')).pack(side='left')
         self.video_codec_label = ttk.Label(codec_row, text='')
@@ -506,7 +517,7 @@ class TkUiViewMixin:
         self.video_codec_combo.bind('<<ComboboxSelected>>', self._on_video_codec_selected)
         self._video_combo_widgets.append(self.video_codec_combo)
 
-        preset_row = ttk.Frame(parent)
+        preset_row = ttk.Frame(video_options)
         preset_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(preset_row, text=t('label_video_preset')).pack(side='left')
         self._video_preset_labels = self._preset_labels(self.video_codec.get())
@@ -527,7 +538,7 @@ class TkUiViewMixin:
         audio_labels = self._video_audio_labels()
         audio_display = tk.StringVar(value=audio_labels.get(self.video_audio_mode.get(), audio_labels['copy']))
         self._video_audio_display_var = audio_display
-        audio_row = ttk.Frame(parent)
+        audio_row = ttk.Frame(video_options)
         audio_row.pack(fill='x', padx=5, pady=2)
         ttk.Label(audio_row, text=t('label_video_audio')).pack(side='left')
         self.video_audio_combo = ttk.Combobox(
@@ -567,6 +578,8 @@ class TkUiViewMixin:
             ),
         )
         self._video_combo_widgets.append(self.video_long_edge_combo)
+
+        self.video_options_section.pack_configure(before=edge_row)
 
         compat_row = ttk.Frame(parent)
         compat_row.pack(fill='x', padx=5, pady=2)
@@ -682,12 +695,13 @@ class TkUiViewMixin:
                 command=self._update_pdf_controls,
             ).pack(side='left', padx=(10, 3))
 
-        self.lossy_lf = ttk.LabelFrame(parent, text=t('section_pdf_lossy_options'))
+        self.lossy_lf = CollapsibleSection(parent, t('section_pdf_lossy_options'))
         self.lossy_lf.pack(fill='x', padx=8, pady=4)
+        lossy_content = self.lossy_lf.content
         self._native_lossy_widgets = []
         self._native_png_quality_widgets = []
 
-        dpi_row = ttk.Frame(self.lossy_lf)
+        dpi_row = ttk.Frame(lossy_content)
         dpi_row.pack(fill='x', padx=5, pady=2)
         dpi_label = ttk.Label(dpi_row, text=t('label_dpi'))
         dpi_label.pack(side='left')
@@ -709,7 +723,7 @@ class TkUiViewMixin:
         self.dpi_scale.pack(side='left', padx=5)
         self._native_lossy_widgets.append(self.dpi_scale)
 
-        jpeg_row = ttk.Frame(self.lossy_lf)
+        jpeg_row = ttk.Frame(lossy_content)
         jpeg_row.pack(fill='x', padx=5, pady=2)
         jpeg_label = ttk.Label(jpeg_row, text=t('label_jpeg_quality'))
         jpeg_label.pack(side='left')
@@ -733,7 +747,7 @@ class TkUiViewMixin:
 
         self.jpeg_note_label = ttk.Label(jpeg_row, text=t('note_jpeg_only'), foreground='gray')
 
-        png_row = ttk.Frame(self.lossy_lf)
+        png_row = ttk.Frame(lossy_content)
         png_row.pack(fill='x', padx=5, pady=2)
         pdf_png_label = ttk.Label(png_row, text=t('label_png_quality'))
         pdf_png_label.pack(side='left')
@@ -771,9 +785,11 @@ class TkUiViewMixin:
             foreground='gray',
         )
 
-        self.native_lossless_lf = ttk.LabelFrame(parent, text=t('section_pdf_lossless_options'))
+        self.native_lossless_lf = CollapsibleSection(parent, t('section_pdf_lossless_options'))
         self.native_lossless_lf.pack(fill='x', padx=8, pady=4)
-        self._native_ll_frame, self._native_lossless_widgets = self._create_lossless_controls(self.native_lossless_lf)
+        self._native_ll_frame, self._native_lossless_widgets = self._create_lossless_controls(
+            self.native_lossless_lf.content
+        )
         self._native_ll_frame.pack(fill='x')
 
     def _build_gs_controls(self, parent):
@@ -832,9 +848,14 @@ class TkUiViewMixin:
         )
         self.gs_use_lossless_cb.pack(side='left')
 
-        self.gs_lossless_lf = ttk.LabelFrame(parent, text=f'{t("section_pdf_lossless_options")}（pikepdf）')
+        self.gs_lossless_lf = CollapsibleSection(
+            parent,
+            f'{t("section_pdf_lossless_options")}（pikepdf）',
+        )
         self.gs_lossless_lf.pack(fill='x', padx=8, pady=4)
-        self._gs_ll_frame, self._gs_lossless_widgets = self._create_lossless_controls(self.gs_lossless_lf)
+        self._gs_ll_frame, self._gs_lossless_widgets = self._create_lossless_controls(
+            self.gs_lossless_lf.content
+        )
         self._gs_ll_frame.pack(fill='x')
 
     def _build_image_section(self, parent):
@@ -843,8 +864,9 @@ class TkUiViewMixin:
         画像圧縮の設定は PDF 設定と独立しているため、別セクションに分けて「通常画像」と
         「PDF 内画像」の品質ノブを混同しないようにする。
         """
-        img_lf = ttk.LabelFrame(parent, text=f' {t("label_image_compression")} ')
-        img_lf.pack(fill='x', padx=8, pady=5)
+        self.img_lf = CollapsibleSection(parent, t('label_image_compression'))
+        self.img_lf.pack(fill='x', padx=8, pady=5)
+        img_lf = self.img_lf.content
         self._image_normal_widgets = []
         self._avif_widgets = []
         self._image_compat_widgets = []
@@ -900,13 +922,15 @@ class TkUiViewMixin:
         )
         self.avif_include_png_check.pack(side='left', padx=(12, 0))
         self._avif_widgets.append(self.avif_include_png_check)
+        compat_row = ttk.Frame(parent)
+        compat_row.pack(fill='x', padx=5, pady=(0, 2))
         self.image_compat_check = ttk.Checkbutton(
-            avif_row,
+            compat_row,
             text=t('checkbox_avif_to_jpeg_compat'),
             variable=self.image_avif_to_jpeg_compat,
             command=self._update_conversion_controls,
         )
-        self.image_compat_check.pack(side='left', padx=(12, 0))
+        self.image_compat_check.pack(side='left')
         self._image_compat_widgets.append(self.image_compat_check)
         self._compat_mode_widgets.append(self.image_compat_check)
 
@@ -966,6 +990,121 @@ class TkUiViewMixin:
             # 未検出時に UI からも無効化しておくと、実行時フォールバックの理由が分かりやすい。
             self.pngquant_check.config(state='disabled')
             ttk.Label(pq_row, text=t('note_pngquant_unavailable'), foreground='gray').pack(side='left', padx=10)
+
+    def _configure_accordion_summaries(self) -> None:
+        """Track compression values and refresh each collapsed-section summary."""
+        variables = (
+            self.pdf_engine, self.pdf_mode, self.pdf_dpi, self.pdf_jpeg_quality, self.pdf_png_quality,
+            self.pdf_ll_linearize, self.pdf_ll_object_streams, self.pdf_ll_clean_metadata,
+            self.pdf_ll_recompress_streams, self.pdf_ll_remove_unreferenced,
+            self.image_output_format, self.avif_quality, self.avif_speed, self.avif_include_png,
+            self.image_avif_to_jpeg_compat, self.jpg_quality, self.png_quality, self.use_pngquant,
+            self.gs_use_lossless, self.video_enabled, self.video_codec,
+            self.video_av1_to_h264_compat, self.video_quality,
+            self.video_preset, self.video_audio_mode,
+        )
+        for variable in variables:
+            variable.trace_add('write', self._on_accordion_value_changed)
+        self._update_accordion_summaries()
+
+    def _on_accordion_value_changed(self, *_args) -> None:
+        self._update_accordion_summaries()
+
+    def _update_accordion_summaries(self) -> None:
+        """Update summaries from current values, including compatibility-mode disablement."""
+        if not hasattr(self, 'video_options_section'):
+            return
+
+        compat_mode = self.image_avif_to_jpeg_compat.get() or self.video_av1_to_h264_compat.get()
+        lossy_disabled = (
+            self.pdf_engine.get() != 'native'
+            or self.pdf_mode.get() not in ('lossy', 'both')
+            or compat_mode
+        )
+        lossy_summary = t(
+            'accordion_summary.pdf_lossy',
+            dpi=self.pdf_dpi.get(),
+            jpeg=self.pdf_jpeg_quality.get(),
+            png=self.pdf_png_quality.get(),
+        )
+        self.lossy_lf.set_summary(self._summary_with_disabled(lossy_summary, lossy_disabled))
+
+        lossless_enabled = sum((
+            self.pdf_ll_linearize.get(),
+            self.pdf_ll_object_streams.get(),
+            self.pdf_ll_clean_metadata.get(),
+            self.pdf_ll_recompress_streams.get(),
+            self.pdf_ll_remove_unreferenced.get(),
+        ))
+        lossless_summary = t('accordion_summary.pdf_lossless', enabled=lossless_enabled)
+        native_lossless_disabled = (
+            self.pdf_engine.get() != 'native'
+            or self.pdf_mode.get() not in ('lossless', 'both')
+            or compat_mode
+        )
+        gs_lossless_disabled = (
+            self.pdf_engine.get() != 'gs'
+            or not self.gs_use_lossless.get()
+            or compat_mode
+        )
+        self.native_lossless_lf.set_summary(
+            self._summary_with_disabled(lossless_summary, native_lossless_disabled)
+        )
+        self.gs_lossless_lf.set_summary(
+            self._summary_with_disabled(lossless_summary, gs_lossless_disabled)
+        )
+
+        image_format = t(f'image_output_format.{self.image_output_format.get()}')
+        image_summary = t(
+            'accordion_summary.image',
+            format=image_format,
+            jpg=self.jpg_quality.get(),
+            png=self.png_quality.get(),
+            pngquant=t(
+                'accordion_summary.pngquant' if self.use_pngquant.get()
+                and self.capabilities.pngquant_available else 'accordion_summary.no_pngquant'
+            ),
+        )
+        if self.image_output_format.get() == 'avif':
+            image_summary += t(
+                'accordion_summary.avif',
+                quality=self.avif_quality.get(),
+                speed=self.avif_speed.get(),
+            )
+        self.img_lf.set_summary(self._summary_with_disabled(image_summary, compat_mode))
+
+        effective_codec: Literal['libx264', 'libsvtav1'] = (
+            'libsvtav1'
+            if not self.video_av1_to_h264_compat.get() and self.video_codec.get() == 'libsvtav1'
+            else 'libx264'
+        )
+        codec_label = self._video_codec_labels.get(effective_codec, effective_codec)
+        preset_label = self._preset_labels(effective_codec).get(self.video_preset.get(), self.video_preset.get())
+        audio_mode = self.video_audio_mode.get()
+        audio_label = (
+            t(f'accordion_audio.{audio_mode}')
+            if audio_mode in ('copy', 'aac', 'none')
+            else audio_mode
+        )
+        video_summary = t(
+            'accordion_summary.video',
+            quality=self.video_quality.get(),
+            crf=quality_to_crf(self.video_quality.get(), effective_codec),
+            codec=codec_label,
+            preset=preset_label,
+            audio=audio_label,
+        )
+        video_disabled = (
+            not self.video_enabled.get()
+            or (compat_mode and not self.video_av1_to_h264_compat.get())
+            or not self.capabilities.ffprobe_available
+            or not (self.capabilities.h264_encode_available or self.capabilities.av1_encode_available)
+        )
+        self.video_options_section.set_summary(self._summary_with_disabled(video_summary, video_disabled))
+
+    @staticmethod
+    def _summary_with_disabled(summary: str, disabled: bool) -> str:
+        return f'{summary} {t("accordion_disabled")}' if disabled else summary
 
     def _on_image_output_selected(self, _event=None) -> None:
         selected = self._image_output_display_var.get()

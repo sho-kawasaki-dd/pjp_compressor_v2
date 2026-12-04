@@ -13,6 +13,7 @@ from typing import Any, Callable, Protocol
 
 from backend.contracts import CapabilityReport
 from frontend.settings import AppSettings
+from frontend.ui_tkinter_widgets import CollapsibleSection
 
 
 class CompressionRequestAppProtocol(Protocol):
@@ -123,6 +124,11 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
     gs_rb: ttk.Radiobutton
     native_frame: ttk.Frame
     gs_frame: ttk.Frame
+    lossy_lf: CollapsibleSection
+    native_lossless_lf: CollapsibleSection
+    gs_lossless_lf: CollapsibleSection
+    img_lf: CollapsibleSection
+    video_options_section: CollapsibleSection
     _native_lossy_widgets: list[tk.Misc]
     _native_png_quality_widgets: list[tk.Misc]
     dpi_scale: tk.Scale
@@ -153,4 +159,7 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
         ...
 
     def destroy(self) -> None:
+        ...
+
+    def _update_accordion_summaries(self) -> None:
         ...

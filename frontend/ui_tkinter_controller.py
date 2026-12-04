@@ -147,6 +147,7 @@ class TkUiControllerMixin:
             lossless_state = 'normal' if lossless_active else 'disabled'
             for widget in host._native_lossless_widgets:
                 self._set_widget_state(widget, lossless_state)
+            host._update_accordion_summaries()
             return
 
         host.native_frame.pack_forget()
@@ -159,6 +160,7 @@ class TkUiControllerMixin:
         gs_lossless = host.gs_use_lossless.get()
         for widget in host._gs_lossless_widgets:
             self._set_widget_state(widget, 'normal' if gs_lossless else 'disabled')
+        host._update_accordion_summaries()
 
     def _refresh_pdf_engine_status(self) -> None:
         """依存ライブラリ検出結果を表示し、使えないエンジンを無効化する。
@@ -273,6 +275,7 @@ class TkUiControllerMixin:
             for widget in pdf_widgets:
                 self._set_widget_state(widget, 'disabled')
         self._update_video_controls()
+        host._update_accordion_summaries()
 
     @staticmethod
     def _apply_widget_tooltip(host: TkUiControllerHostProtocol, widget: tk.Misc, text: str) -> None:
@@ -341,6 +344,7 @@ class TkUiControllerMixin:
                 self._set_widget_state(combo, 'disabled')
             self._set_widget_state(host.video_compat_check, 'disabled')
             self._apply_widget_tooltip(host, host.video_compat_check, t('capability_video_unavailable'))
+            host._update_accordion_summaries()
             return
 
         self._set_widget_state(host.video_enable_check, 'normal')
@@ -386,6 +390,7 @@ class TkUiControllerMixin:
                 crf=quality_to_crf(int(host.video_quality.get()), effective_codec),
             )
         )
+        host._update_accordion_summaries()
 
     def _set_optional_widget_state(self, name: str, state: str) -> None:
         """ボタンなど、host によっては存在しない widget の state を安全に切り替える。"""

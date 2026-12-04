@@ -81,22 +81,22 @@
 
 ## フェーズ2: アコーディオン部品と圧縮設定タブの改修
 
-- [ ] 2-1. 折りたたみ部品 `CollapsibleSection` を新規モジュール（`frontend/ui_tkinter_widgets.py`）に作る。
+- [x] 2-1. 折りたたみ部品 `CollapsibleSection` を新規モジュール（`frontend/ui_tkinter_widgets.py`）に作る。
   - 見出し行（`▶` / `▼` ＋ タイトル ＋ 折りたたみ時のみ要約）と本体フレーム。クリックと Space / Enter キーで開閉する（見出しはフォーカス可能にする）。
   - 本体は `pack` / `pack_forget` で出し入れし、**中の widget は破棄しない**。
   - 要約の更新用に `set_summary(text)` を持つ。初期状態は閉じる。
   - 親の `pack` 順序を壊さないよう、部品全体を1つのフレームにして、その中で開閉する（`_update_pdf_controls()` が `native_frame` を `pack_forget()` / `pack()` で再配置しても順序が崩れないようにする）。
-- [ ] 2-2. A1・A2: [`_build_native_controls()`](../../frontend/ui_tkinter_view.py) の `lossy_lf` と `native_lossless_lf` を `CollapsibleSection` へ置き換える（`lossy_lf` 等の属性名とその子 widget のリストは維持）。Ghostscript 側の `gs_lossless_lf` も、同じ変数を使うため同様にアコーディオン化する（決定 D-5）。
-- [ ] 2-3. A3: [`_build_image_section()`](../../frontend/ui_tkinter_view.py) の `img_lf` をアコーディオンにする。**`image_compat_check`（AVIF→JPEG）はアコーディオンの外**へ出し、アコーディオンの直上（または直下）の常時表示の行に置く。`_compat_mode_widgets`・`_image_compat_widgets` の登録は維持する。
-- [ ] 2-4. A4: [`_build_video_section()`](../../frontend/ui_tkinter_view.py) の動画品質・コーデック・エンコード速度・音声処理の4行をアコーディオンにする。「動画を圧縮する」、長辺上限、AV1→H.264 互換変換、各注記は外に残す。
-- [ ] 2-5. 折りたたみ時の要約を作る。値の変化（Tk 変数の `trace_add('write')`）で更新する。
+- [x] 2-2. A1・A2: [`_build_native_controls()`](../../frontend/ui_tkinter_view.py) の `lossy_lf` と `native_lossless_lf` を `CollapsibleSection` へ置き換える（`lossy_lf` 等の属性名とその子 widget のリストは維持）。Ghostscript 側の `gs_lossless_lf` も、同じ変数を使うため同様にアコーディオン化する（決定 D-5）。
+- [x] 2-3. A3: [`_build_image_section()`](../../frontend/ui_tkinter_view.py) の `img_lf` をアコーディオンにする。**`image_compat_check`（AVIF→JPEG）はアコーディオンの外**へ出し、アコーディオンの直上（または直下）の常時表示の行に置く。`_compat_mode_widgets`・`_image_compat_widgets` の登録は維持する。
+- [x] 2-4. A4: [`_build_video_section()`](../../frontend/ui_tkinter_view.py) の動画品質・コーデック・エンコード速度・音声処理の4行をアコーディオンにする。「動画を圧縮する」、長辺上限、AV1→H.264 互換変換、各注記は外に残す。
+- [x] 2-5. 折りたたみ時の要約を作る。値の変化（Tk 変数の `trace_add('write')`）で更新する。
   - A1: `DPI 150 / JPEG 75 / PNG 70`
   - A2: `5項目中 N 項目が有効`
   - A3: `出力形式 / JPG 70 / PNG 70 / pngquant`（AVIF 出力のときは AVIF 品質・速度も表示）
   - A4: `品質 75 (CRF 24) / H.264 / medium / 音声: そのままコピー`
   - 互換変換モードなどで項目が無効（disabled）のときは、要約に「（無効）」を付ける。
-- [ ] 2-6. 隠れている widget の状態が既存の制御と矛盾しないことを確認する。`_update_pdf_controls`・`_update_conversion_controls`・`_update_video_controls`・`_update_png_engine_labels` は widget への参照を保持したまま動くので変更不要の想定。変更が必要な箇所だけ最小限直す。
-- [ ] 2-7. 圧縮設定タブの高さが減るため、ウィンドウ既定サイズ（`APP_DEFAULT_WINDOW_SIZE`）と、スクロール領域の表示を確認し、必要なら調整する。
+- [x] 2-6. 隠れている widget の状態が既存の制御と矛盾しないことを確認する。`_update_pdf_controls`・`_update_conversion_controls`・`_update_video_controls`・`_update_png_engine_labels` は widget への参照を保持したまま動くので変更不要の想定。変更が必要な箇所だけ最小限直す。
+- [x] 2-7. 圧縮設定タブの高さが減るため、ウィンドウ既定サイズ（`APP_DEFAULT_WINDOW_SIZE`）と、スクロール領域の表示を確認し、必要なら調整する。
 
 ## フェーズ3: アプリ設定タブの「圧縮設定の初期値」
 
@@ -175,5 +175,6 @@ v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も 
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-05 | フェーズ2を実装。アコーディオン4領域・互換変換スイッチの常時表示・値連動要約を追加。関連テスト53件成功 |
 | 2026-12-05 | フェーズ1を実装。圧縮初期値の既定値・検証・保存保持と Tk 状態への反映を追加 |
 | 2026-12-05 | 初版を作成。アコーディオン4か所、初期値の範囲、v2.8.0 を見送り v2.8.1 でリリースする方針を確定 |

@@ -249,6 +249,9 @@ class ControllerHost(TkUiControllerMixin):
         self.defer_after = False
         self.pending_after: list[tuple[object, tuple]] = []
 
+    def _update_accordion_summaries(self) -> None:
+        return None
+
     def after(self, _ms, func=None, *args):
         if func is not None:
             if self.defer_after:

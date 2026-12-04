@@ -296,6 +296,47 @@ def test_app_settings_tab_is_built_with_sound_toggles(tk_regression_app) -> None
     assert app.play_cleanup_sound.get() is True
 
 
+def test_compression_accordions_start_closed_and_preserve_widget_state(tk_regression_app) -> None:
+    app, _input_dir, _output_dir = tk_regression_app
+    sections = (
+        app.lossy_lf,
+        app.native_lossless_lf,
+        app.img_lf,
+        app.video_options_section,
+    )
+
+    assert all(not section.expanded for section in sections)
+    assert all(section.content.winfo_manager() == '' for section in sections)
+    assert 'DPI 150' in app.lossy_lf.header.cget('text')
+    assert 'JPG 70' in app.img_lf.header.cget('text')
+    assert 'PNG 70' in app.img_lf.header.cget('text')
+    assert 'pngquant なし' in app.img_lf.header.cget('text')
+    assert '音声: そのままコピー' in app.video_options_section.header.cget('text')
+
+    app.dpi_scale.config(state='disabled')
+    app.lossy_lf.header.invoke()
+    app.update_idletasks()
+    assert app.lossy_lf.expanded
+    assert app.lossy_lf.content.winfo_manager() == 'pack'
+    assert app.dpi_scale.cget('state') == 'disabled'
+
+    app.pdf_dpi.set(200)
+    assert 'DPI 200' not in app.lossy_lf.header.cget('text')
+
+    app.lossy_lf.header.invoke()
+    app.update_idletasks()
+    assert not app.lossy_lf.expanded
+    assert app.lossy_lf.content.winfo_manager() == ''
+    assert app.dpi_scale.cget('state') == 'disabled'
+    assert 'DPI 200' in app.lossy_lf.header.cget('text')
+
+    assert app.image_compat_check.winfo_manager() == 'pack'
+    assert app.image_compat_check.master.master is app.img_lf.master
+    assert app.video_compat_check.winfo_manager() == 'pack'
+    assert app.video_compat_check.master.master is app.video_options_section.master
+    assert app.video_long_edge_combo.master.master is app.video_options_section.master
+
+
 @pytest.mark.parametrize(
     ('report', 'available', 'enabled', 'reason_key'),
     [
