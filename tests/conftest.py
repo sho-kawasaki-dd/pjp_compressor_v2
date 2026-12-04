@@ -139,11 +139,15 @@ def tk_regression_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     import tkinter as tk
     import frontend.i18n as ui_i18n
+    import frontend.settings as frontend_settings
     import frontend.ui_tkinter as ui_module
 
     monkeypatch.setattr(ui_i18n, '_current_language', 'ja')
     monkeypatch.setattr(ui_i18n, '_current', {})
     ui_i18n.load('ja')
+    catalogs_path = tmp_path / 'ui_catalogs.json'
+    catalogs_path.write_bytes(frontend_settings.UI_CATALOGS_PATH.read_bytes())
+    monkeypatch.setattr(frontend_settings, 'UI_CATALOGS_PATH', catalogs_path)
 
     input_dir = tmp_path / 'input'
     output_dir = tmp_path / 'output'

@@ -21,6 +21,7 @@ import pytest
 from PIL import Image
 from tkinter import filedialog, messagebox
 
+import frontend.settings as frontend_settings
 import frontend.ui_tkinter_controller as controller_module
 from backend.contracts import CapabilityReport
 from backend.orchestrator.job_runner import run_compression_request
@@ -296,7 +297,7 @@ def test_app_settings_tab_is_built_with_sound_toggles(tk_regression_app) -> None
     assert app.play_cleanup_sound.get() is True
 
 
-def test_compression_defaults_form_is_independent_and_applies_immediately(tk_regression_app) -> None:
+def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) -> None:
     app, _input_dir, _output_dir = tk_regression_app
 
     assert app.compression_defaults_section.winfo_exists()
@@ -307,6 +308,90 @@ def test_compression_defaults_form_is_independent_and_applies_immediately(tk_reg
 
     assert app.pdf_dpi.get() == 260
     assert app.dpi_val_label.cget('text') == '260'
+    assert 'DPI 260' in app.lossy_lf.header.cget('text')
+
+    audio_labels = app._video_audio_labels()
+    audio_mode = next(key for key in audio_labels if key != app.video_audio_mode.get())
+    app.compression_default_vars['video_audio_mode'].set(audio_mode)
+    assert app.video_audio_mode.get() == audio_mode
+    assert app._video_audio_display_var.get() == audio_labels[audio_mode]
+
+    deadline = time.monotonic() + 2
+    while app._compression_defaults_save_after_id is not None and time.monotonic() < deadline:
+        app.update()
+        time.sleep(0.02)
+    assert app._compression_defaults_save_after_id is None
+    assert frontend_settings.load_app_settings()['compression_defaults']['pdf_dpi'] == 260
+
+    app.destroy()
+    import frontend.ui_tkinter as ui_module
+
+    restarted = ui_module.App()
+    try:
+        restarted.withdraw()
+        assert restarted.pdf_dpi.get() == 260
+        assert restarted.video_audio_mode.get() == audio_mode
+    finally:
+        restarted.destroy()
+
+
+def test_compression_defaults_reset_button_restores_factory_values(
+    tk_regression_app,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, _input_dir, _output_dir = tk_regression_app
+    monkeypatch.setattr(messagebox, 'askyesno', lambda *_args, **_kwargs: True)
+    app.compression_default_vars['pdf_dpi'].set(300)
+    assert app.pdf_dpi.get() == 300
+
+    app._reset_compression_defaults()
+
+    defaults = frontend_settings.factory_compression_defaults()
+    assert app.compression_defaults == defaults
+    assert app.pdf_dpi.get() == defaults['pdf_dpi']
+    assert frontend_settings.load_app_settings()['compression_defaults'] == defaults
+
+
+def test_saved_av1_default_falls_back_when_encoder_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip('tkinterdnd2')
+    input_dir = tmp_path / 'input'
+    output_dir = tmp_path / 'output'
+    input_dir.mkdir()
+    output_dir.mkdir()
+    report_data = asdict(VIDEO_CAPABILITIES)
+    report_data['ffmpeg_encoders'] = sorted(VIDEO_CAPABILITIES.ffmpeg_encoders)
+    payload = json.dumps({
+        'report': report_data,
+        'enabled': True,
+        'input_dir': str(input_dir),
+        'output_dir': str(output_dir),
+        'compression_defaults': {'video_codec': 'libsvtav1'},
+    })
+    probe = Path(__file__).with_name('video_ui_probe.py')
+    completed = subprocess.run(
+        [sys.executable, str(probe), payload],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        timeout=30,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+    )
+    assert completed.returncode == 0, completed.stderr
+    result_lines = [
+        line.removeprefix('PJP_UI_RESULT=')
+        for line in completed.stdout.splitlines()
+        if line.startswith('PJP_UI_RESULT=')
+    ]
+    assert len(result_lines) == 1, completed.stdout
+    state = json.loads(result_lines[0])
+    if 'skip' in state:
+        pytest.skip(state['skip'])
+
+    assert state['codec_label'] == 'libx264'
+    assert state['stored_video_codec'] == 'libsvtav1'
 
 
 def test_compression_accordions_start_closed_and_preserve_widget_state(tk_regression_app) -> None:
@@ -348,6 +433,17 @@ def test_compression_accordions_start_closed_and_preserve_widget_state(tk_regres
     assert app.video_compat_check.winfo_manager() == 'pack'
     assert app.video_compat_check.master.master is app.video_options_section.master
     assert app.video_long_edge_combo.master.master is app.video_options_section.master
+
+    for section, compat_switch in (
+        (app.img_lf, app.image_compat_check),
+        (app.video_options_section, app.video_compat_check),
+    ):
+        section.header.invoke()
+        app.update_idletasks()
+        assert compat_switch.winfo_manager() == 'pack'
+        section.header.invoke()
+        app.update_idletasks()
+        assert compat_switch.winfo_manager() == 'pack'
 
 
 @pytest.mark.parametrize(

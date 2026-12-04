@@ -120,7 +120,7 @@ v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も 
   - [pyproject.toml](../../pyproject.toml) `version = "2.8.1"`、[uv.lock](../../uv.lock) のプロジェクト自身のバージョン（`uv lock` で更新し、差分がバージョン行だけであることを確認）。
   - [ja.json](../../frontend/config_data/locales/ja.json)・[en.json](../../frontend/config_data/locales/en.json) の `app_title`（`v2.8.1`）。
   - インストーラーのバージョンは [compressor_launcher.ps1](../../compressor_launcher.ps1) が `pyproject.toml` から渡すため、[pjp_compressor.iss](../../pjp_compressor.iss) の変更は不要（確認のみ）。
-- [ ] 4-2. リリースノートを `git mv Documentation/release-notes-v2.8.0.md Documentation/release-notes-v2.8.1.md` で改名し、見出しを `v2.8.1` に変える。次を追記する。（検証状況の最終更新はフェーズ5完了後）
+- [x] 4-2. リリースノートを `git mv Documentation/release-notes-v2.8.0.md Documentation/release-notes-v2.8.1.md` で改名し、見出しを `v2.8.1` に変える。次を追記する。（検証結果と未完了項目を記録）
   - 「圧縮設定のアコーディオン化」と「アプリ設定タブでの圧縮設定の初期値」（保存先・即時反映・リセット・互換変換スイッチが常時表示であること）。
   - 「v2.8.0 は公開されず、v2.8.1 に含まれる」旨。
   - 末尾の「検証状況」を、フェーズ5の結果に基づいて更新する。
@@ -139,20 +139,20 @@ v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も 
 
 ## フェーズ5: 検証
 
-- [ ] 5-1. 単体テストを追加する（既存ファイルに追記する）。
+- [x] 5-1. 単体テストを追加する（既存ファイルに追記する）。
   - [test_app_settings.py](../../tests/unit/test_app_settings.py): `compression_defaults` が無い旧ファイルで工場出荷値になる、範囲外・型違い・未知の選択肢の項目だけが工場出荷値に戻り他は保持される、`save_app_settings()` が `compression_defaults=None` のとき既存の初期値を保持する、往復保存で変わらない、`app_settings` 以外のセクション（`long_edge_presets`）を壊さない。
   - 動画プリセットがコーデックに合わない場合の補正。
-- [ ] 5-2. Tk 回帰テスト（[test_tkinter_regression.py](../../tests/regression/test_tkinter_regression.py)）を追加する。**`tk_regression_app` を拡張して `UI_CATALOGS_PATH` を一時コピーへ差し替える**（実ファイルを書き換えない）。
+- [x] 5-2. Tk 回帰テスト（[test_tkinter_regression.py](../../tests/regression/test_tkinter_regression.py)）を追加する。**`tk_regression_app` を拡張して `UI_CATALOGS_PATH` を一時コピーへ差し替える**（実ファイルを書き換えない）。
   - 起動時に4つのアコーディオンがすべて閉じている。開閉で本体が表示・非表示になり、中の widget の状態は維持される。
   - 互換変換スイッチ（AVIF→JPEG、AV1→H.264）がアコーディオンの外にあり、アコーディオンを閉じても見えている・操作できる。
   - アプリ設定タブで初期値を変えると、圧縮設定タブの Tk 変数・数値ラベル・Combobox 表示・要約が即座に変わり、`ui_catalogs.json` に保存される。再起動（`App` の再生成）で初期値が使われる。
   - リセットボタンで工場出荷値へ戻る。
   - 保存済みの `video_codec = 'libsvtav1'` が AV1 エンコード不可の環境で、動画設定が破綻しない（保存値は保持）。
-- [ ] 5-3. 統合テスト（[test_ui_controller.py](../../tests/integration/test_ui_controller.py)）に、初期値の保存呼び出しと、`_save_app_settings` が初期値を上書きしないことを追加する。
-- [ ] 5-4. 既存の全テストが通る: `pytest tests`（`tests/unit`、`tests/integration`、`tests/regression`）。互換変換の8通りの統合テストと、mapper のテスト（request の内容が変わらないこと）を重点的に確認する。
-- [ ] 5-5. GUI を実際に起動して確認する（スクリーンショットで、閉じた状態・開いた状態・アプリ設定タブを確認）。互換変換 ON 時にアコーディオン内の無効表示と要約が正しいこと、キーボード操作、ウィンドウの縮小時のスクロールを見る。
-- [ ] 5-6. 配布用 exe（一時領域でビルド）を起動し、初期値の保存と再起動後の反映を確認する。インストール先のユーザー領域で書き込めること。
-- [ ] 5-7. 検証結果をリリースノートの「検証状況」に反映し、このプランのチェックと変更履歴を更新する。
+- [x] 5-3. 統合テスト（[test_ui_controller.py](../../tests/integration/test_ui_controller.py)）に、初期値の保存呼び出しと、`_save_app_settings` が初期値を上書きしないことを追加する。
+- [x] 5-4. 既存の全テストが通る: `pytest tests`（`tests/unit`、`tests/integration`、`tests/regression`）。互換変換の8通りの統合テストと、mapper のテスト（request の内容が変わらないこと）を重点的に確認する。
+- [ ] 5-5. GUI を実際に起動して確認する（スクリーンショットで、閉じた状態・開いた状態・アプリ設定タブを確認）。互換変換 ON 時にアコーディオン内の無効表示と要約が正しいこと、キーボード操作、ウィンドウの縮小時のスクロールを見る。（作業中：自動Tk回帰は通過。実画面での一連の手動確認は未完了。起動した画面が既存インストール版と識別できず、混同を避けて操作を中断）
+- [ ] 5-6. 配布用 exe（一時領域でビルド）を起動し、初期値の保存と再起動後の反映を確認する。インストール先のユーザー領域で書き込めること。（作業中：一時領域へのPyInstallerビルドは成功。起動時のウィンドウが既存インストール版と識別できなかったため、exeでの保存・再起動後の確認は未完了）
+- [x] 5-7. 検証結果をリリースノートの「検証状況」に反映し、このプランのチェックと変更履歴を更新する。
 
 ---
 
@@ -175,6 +175,7 @@ v2.8.0 は未リリース（`git tag` は v2.7.0 が最新、GitHub Release も 
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-05 | フェーズ5の単体・統合・Tk回帰テストを追加し `pytest tests` 541件成功。一時領域でPyInstallerビルド成功。実画面の手動確認とexeでの保存・再起動確認は未完了のため5-5・5-6を保留し、結果をリリースノートへ記録 |
 | 2026-12-05 | フェーズ4-1・4-3・4-4を実装し、4-2のリリースノートを更新。検証状況の最終更新はフェーズ5後、タグ・GitHub Release・配布アセットは4-5のとおりリリース時まで保留 |
 | 2026-12-05 | フェーズ2を実装。アコーディオン4領域・互換変換スイッチの常時表示・値連動要約を追加。関連テスト53件成功 |
 | 2026-12-05 | フェーズ1を実装。圧縮初期値の既定値・検証・保存保持と Tk 状態への反映を追加 |

@@ -22,11 +22,13 @@ def main() -> None:
     ui_module.detect_capabilities = lambda: report
     ui_module.init_mixer = lambda: (True, None)
     ui_module.get_default_dirs = lambda: (payload['input_dir'], payload['output_dir'])
+    compression_defaults = frontend_settings.factory_compression_defaults()
+    compression_defaults.update(payload.get('compression_defaults', {}))
     app_settings = {
         'language': 'ja',
         'play_startup_sound': True,
         'play_cleanup_sound': True,
-        'compression_defaults': frontend_settings.factory_compression_defaults(),
+        'compression_defaults': compression_defaults,
     }
     app_settings['compression_defaults']['video_enabled'] = payload['enabled']
     ui_module.load_app_settings = lambda: app_settings
@@ -58,6 +60,7 @@ def main() -> None:
             'quality_state': str(app.video_quality_scale.cget('state')),
             'h265_widget_present': hasattr(app, 'video_h265_rb'),
             'codec_label': app.video_codec.get(),
+            'stored_video_codec': app.compression_defaults['video_codec'],
             'codec_options': list(app._video_codec_labels),
             'combos_readonly': [combo.instate(('readonly',)) for combo in app._video_combo_widgets],
             'combos_disabled': [combo.instate(('disabled',)) for combo in app._video_combo_widgets],

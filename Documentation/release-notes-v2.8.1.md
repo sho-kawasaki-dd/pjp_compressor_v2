@@ -40,4 +40,6 @@ AVIF / AV1 の選択出力と、AVIF→JPEG・AV1→H.264 の互換変換を追�
 
 ## 検証状況
 
-フェーズ5の検証は未実施です。自動テスト、GUI の手動確認、配布 exe の検証結果は、[実装計画](./plan/plan-accordionAndCompressionDefaults.md)のフェーズ5完了後に追記してください。GitHub Release と配布アセットの公開も未実施です。
+`pytest tests` は 541 件成功しました（警告1件: `locale.getdefaultlocale` の非推奨警告）。追加した設定・Controller・Tk 回帰テストも成功しています。一時領域への PyInstaller ビルドも成功しました。
+
+実画面での手動確認、および配布 exe で圧縮初期値を保存して再起動後に反映されることの確認は未完了です。詳細は[実装計画](./plan/plan-accordionAndCompressionDefaults.md)のフェーズ5を参照してください。GitHub Release と配布アセットの公開も未実施です。

@@ -6,6 +6,7 @@ Tk 本体を起動せずに、Dummy host と widget を使って state machine�
 スレッド橋渡し、設定永続化のつなぎ込みを検証する。
 """
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 import frontend.i18n as i18n
+import frontend.settings as frontend_settings
 import frontend.ui_tkinter_controller as controller_module
 from backend.contracts import CapabilityReport, JobControl, ProgressEvent
 from frontend.settings import factory_compression_defaults
@@ -447,6 +449,34 @@ def test_save_app_settings_passes_current_toggle_values(
         'play_startup_sound': False,
         'play_cleanup_sound': True,
     }
+
+
+def test_save_app_settings_preserves_compression_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / 'ui_catalogs.json'
+    defaults = factory_compression_defaults()
+    defaults['pdf_dpi'] = 300
+    config_path.write_text(
+        json.dumps(
+            {
+                'long_edge_presets': ['640'],
+                'app_settings': {'compression_defaults': defaults},
+            },
+        ),
+        encoding='utf-8',
+    )
+    monkeypatch.setattr(frontend_settings, 'UI_CATALOGS_PATH', config_path)
+    host = ControllerHost(tmp_path)
+    host.ui_language.set('en')
+    host.play_startup_sound.set(False)
+
+    assert host._save_app_settings() is True
+    saved = frontend_settings.load_app_settings(config_path)
+    assert saved['language'] == 'en'
+    assert saved['compression_defaults'] == defaults
+    assert json.loads(config_path.read_text(encoding='utf-8'))['long_edge_presets'] == ['640']
 
 
 def _configure_compression_defaults_host(host: ControllerHost) -> None:

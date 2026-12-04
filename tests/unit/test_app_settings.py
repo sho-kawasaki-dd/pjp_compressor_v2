@@ -30,8 +30,33 @@ def test_load_app_settings_defaults_when_section_missing(tmp_path: Path) -> None
     assert settings == frontend_settings.APP_SETTINGS_DEFAULTS
 
 
+def test_load_app_settings_uses_factory_compression_defaults_for_legacy_settings(tmp_path: Path) -> None:
+    config_path = tmp_path / 'ui_catalogs.json'
+    config_path.write_text(
+        json.dumps(
+            {
+                'long_edge_presets': ['640'],
+                'app_settings': {
+                    'language': 'ja',
+                    'play_startup_sound': False,
+                    'play_cleanup_sound': True,
+                },
+            },
+        ),
+        encoding='utf-8',
+    )
+
+    settings = frontend_settings.load_app_settings(config_path)
+
+    assert settings['language'] == 'ja'
+    assert settings['compression_defaults'] == frontend_settings.factory_compression_defaults()
+
+
 def test_save_app_settings_round_trip(tmp_path: Path) -> None:
     config_path = tmp_path / 'ui_catalogs.json'
+    compression_defaults = frontend_settings.factory_compression_defaults()
+    compression_defaults['pdf_dpi'] = 300
+    compression_defaults['video_quality'] = 61
     config_path.write_text(
         json.dumps(
             {
@@ -51,6 +76,7 @@ def test_save_app_settings_round_trip(tmp_path: Path) -> None:
         language='en',
         play_startup_sound=False,
         play_cleanup_sound=True,
+        compression_defaults=compression_defaults,
         resource_path=config_path,
     )
 
@@ -59,8 +85,10 @@ def test_save_app_settings_round_trip(tmp_path: Path) -> None:
         'language': 'en',
         'play_startup_sound': False,
         'play_cleanup_sound': True,
-        'compression_defaults': frontend_settings.factory_compression_defaults(),
+        'compression_defaults': compression_defaults,
     }
+    payload = json.loads(config_path.read_text(encoding='utf-8'))
+    assert payload['long_edge_presets'] == ['640']
 
 
 def test_load_compression_defaults_repairs_invalid_values_individually(tmp_path: Path) -> None:
@@ -93,6 +121,38 @@ def test_load_compression_defaults_repairs_invalid_values_individually(tmp_path:
     assert loaded['video_codec'] == 'libsvtav1'
     assert loaded['video_preset'] == 'slow'
     assert loaded['video_audio_mode'] == defaults['video_audio_mode']
+
+
+def test_load_compression_defaults_repairs_invalid_choice_and_type_individually(tmp_path: Path) -> None:
+    config_path = tmp_path / 'ui_catalogs.json'
+    config_path.write_text(
+        json.dumps(
+            {
+                'long_edge_presets': ['640'],
+                'app_settings': {
+                    'compression_defaults': {
+                        'image_output_format': 'webp',
+                        'avif_quality': 101,
+                        'avif_speed': 5,
+                        'video_enabled': 'false',
+                        'video_max_long_edge': '999',
+                        'jpg_quality': 84,
+                    },
+                },
+            },
+        ),
+        encoding='utf-8',
+    )
+
+    defaults = frontend_settings.factory_compression_defaults()
+    loaded = frontend_settings.load_app_settings(config_path)['compression_defaults']
+
+    assert loaded['image_output_format'] == defaults['image_output_format']
+    assert loaded['avif_quality'] == defaults['avif_quality']
+    assert loaded['avif_speed'] == defaults['avif_speed']
+    assert loaded['video_enabled'] == defaults['video_enabled']
+    assert loaded['video_max_long_edge'] == defaults['video_max_long_edge']
+    assert loaded['jpg_quality'] == 84
 
 
 @pytest.mark.parametrize(
