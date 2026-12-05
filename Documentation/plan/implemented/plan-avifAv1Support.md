@@ -1,8 +1,8 @@
 # Plan: AVIF / AV1 の出力と、互換変換（AVIF→JPEG・AV1→H.264）への対応
 
-> **チェックボックスの運用**: 各タスクの実装とテストが終わったら `- [ ]` を `- [x]` に変更してください。
-> 着手したが完了していないタスクは `[ ]` のまま残し、行末に `（作業中）` と書き添えてください。
-> 方針を変えた場合は、該当タスクを書き換えたうえで「変更履歴」に記録してください。
+> **凍結済み（2026-12-05）**: AVIF / AV1 の実装・検証とv2.8.1の公開を完了記録として保存します。
+>
+> アコーディオン・初期値の実画面確認など、v2.8.1の残確認事項は[関連計画](./plan-accordionAndCompressionDefaults.md)と[リリースノート](../../release-notes-v2.8.1.md)を参照してください。
 
 ## 概要
 
@@ -38,11 +38,11 @@
 
 ## 前提（調査済みの事実）
 
-- 同梱 FFmpeg（[vendor/ffmpeg-windows/bin/](../../vendor/ffmpeg-windows/bin/)）は、x264 だけを組み込んだビルドとして配布を承認したもの（[ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md)）。
+- 同梱 FFmpeg（[vendor/ffmpeg-windows/bin/](../../../vendor/ffmpeg-windows/bin/)）は、x264 だけを組み込んだビルドとして配布を承認したもの（[ffmpeg-distribution-audit.md](../../ffmpeg-distribution-audit.md)）。
 - 同梱 FFmpeg が持つ AV1 デコーダーは FFmpeg 内蔵の `av1` だけで、これはハードウェアでデコードできるときしか動かない。同梱ビルドにはハードウェアのデコード機能を使う仕組みが無いため、**AV1 の入力はどの PC でも変換に失敗する**（2026-11-06 に実データで確認。終了コード 69）。
 - ffprobe は、デコーダーが無くても `codec_name=av1` を返す。
 - 開発環境の Pillow 12.2.0 では AVIF の読み書きができる（`PIL.features.check("avif")` が True）。配布用 exe の中で使えるかはまだ確認していない。
-- 動画は専用の1スレッド（`max_workers=1`）で順番に処理している。画像とPDFは `max(4, cpu_count)` 本のスレッドで並列に処理している（[job_runner.py](../../backend/orchestrator/job_runner.py)）。
+- 動画は専用の1スレッド（`max_workers=1`）で順番に処理している。画像とPDFは `max(4, cpu_count)` 本のスレッドで並列に処理している（[job_runner.py](../../../backend/orchestrator/job_runner.py)）。
 - 動画の出力検証（`verify_output`）は、映像コーデックの種類を確認していない。
 - 画像の経路には「容量が増えたら元ファイルを残す」判定が無く、出力の拡張子は常に入力と同じ。
 
@@ -68,11 +68,11 @@
 
 AV1 を読めない環境では、変換を始める前に AV1 の入力を見つけて元ファイルを残す。
 
-- [x] 0-1. [capabilities.py](../../backend/capabilities.py) に `_TRACKED_DECODERS = ('libdav1d', 'libaom-av1')` を追加し、`FfmpegDetection` に `decoders: frozenset[str]` を持たせて `-decoders` の一覧から検出する。結果は [contracts.py](../../backend/contracts.py) の `CapabilityReport` に `av1_decode_available: bool` プロパティ（またはフィールド）として追加する。
+- [x] 0-1. [capabilities.py](../../../backend/capabilities.py) に `_TRACKED_DECODERS = ('libdav1d', 'libaom-av1')` を追加し、`FfmpegDetection` に `decoders: frozenset[str]` を持たせて `-decoders` の一覧から検出する。結果は [contracts.py](../../../backend/contracts.py) の `CapabilityReport` に `av1_decode_available: bool` プロパティ（またはフィールド）として追加する。
   - `-decoders` の取得失敗は別途記録し、AV1 以外の動画処理は継続する。AV1 入力は安全側で元ファイルを維持し、検出失敗の詳細も表示する。
-- [x] 0-2. [video_utils.py](../../backend/core/video_utils.py) の `_compress()` で、HEVC の判定のすぐ後に AV1 の判定を入れる。入力が AV1（`info.contains_av1`）で、かつ `av1_decode_available` が False なら `keep('retention', ['av1_decoder_unavailable'])` を返す（デコーダー検出失敗時は失敗理由も追加する）。フェーズ6で互換変換モードを追加したあとは、互換変換の対象外判定を HEVC・AV1 の保持判定より先に行う（6-2）。
+- [x] 0-2. [video_utils.py](../../../backend/core/video_utils.py) の `_compress()` で、HEVC の判定のすぐ後に AV1 の判定を入れる。入力が AV1（`info.contains_av1`）で、かつ `av1_decode_available` が False なら `keep('retention', ['av1_decoder_unavailable'])` を返す（デコーダー検出失敗時は失敗理由も追加する）。フェーズ6で互換変換モードを追加したあとは、互換変換の対象外判定を HEVC・AV1 の保持判定より先に行う（6-2）。
 - [x] 0-3. `parse_probe_json()` の `MediaInfo` に、`contains_hevc` と同じ形で `contains_av1`（全映像ストリーム対象、フェーズ0のデコード不可判定用）を追加する。フェーズ6の互換変換対象かどうかの判定には、主映像（`info.video is not None and info.video.codec == 'av1'`）を使い分ける。
-- [x] 0-4. 元ファイルを残した理由 `av1_decoder_unavailable` の表示文言を [ja.json](../../frontend/config_data/locales/ja.json) と [en.json](../../frontend/config_data/locales/en.json) に追加する。
+- [x] 0-4. 元ファイルを残した理由 `av1_decoder_unavailable` の表示文言を [ja.json](../../../frontend/config_data/locales/ja.json) と [en.json](../../../frontend/config_data/locales/en.json) に追加する。
 - [x] 0-5. テストを追加する: `test_capabilities.py`（デコーダーの検出）、`test_video_utils.py`（AV1 入力で元ファイルが残る）、`test_video_ffmpeg.py`（同梱 FFmpeg で、理由が `av1_decoder_unavailable` になる）。
 
 ---
@@ -81,20 +81,20 @@ AV1 を読めない環境では、変換を始める前に AV1 の入力を見�
 
 AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファイルを残す」場合もある。動画にしか無いこの仕組みを、画像にも使えるようにする。
 
-- [x] 1-1. [image_utils.py](../../backend/core/image_utils.py) で、`compress_image_pillow()` と `compress_png_pngquant()` に重複しているリサイズ処理を、helper 関数 `_apply_resize(img, resize_cfg)` に切り出す。既存の JPEG / PNG 圧縮の動作は変えない。
+- [x] 1-1. [image_utils.py](../../../backend/core/image_utils.py) で、`compress_image_pillow()` と `compress_png_pngquant()` に重複しているリサイズ処理を、helper 関数 `_apply_resize(img, resize_cfg)` に切り出す。既存の JPEG / PNG 圧縮の動作は変えない。
 - [x] 1-2. 新規経路（AVIF 出力・AVIF→JPEG 互換変換）向けに、EXIF・ICC プロファイル・画像の向きを引き継ぐ helper を追加する（既存の `compress_image_pillow()` には適用せず既存挙動を維持する）。
   - リサイズ前に `ImageOps.exif_transpose(img)` を適用してピクセルを正立させ、Orientation タグがリセットされた `exif` を保存時に渡す（ビューアでの二重回転と、縦横指定リサイズ時の向きずれを防ぐ）。
   - `_convert_cmyk_to_rgb()` で CMYK から RGB に変換した場合（`_cmyk_converted == True`）は、元の CMYK 用 `icc_profile` を破棄し、RGB 画像に CMYK プロファイルが埋め込まれないようにする。もともと RGB 系だった場合のみ `icc_profile` を引き継ぐ。
 - [x] 1-3. 画像処理の戻り値用に `ImageCompressResult` dataclass（`ok`, `message`, `final_outpath`, `kept_original`, `kept_original_reason: Literal['no_gain', 'retention'] | None`, `cancelled: bool`, `notes: tuple[str, ...]`）を追加し、動画の `VideoCompressResult` と同じ2階層の理由管理（`kept_original_reason` + `notes`）に揃える。停止は失敗・保持と区別して返す。既存の `(ok, message)` を返す関数は、互換のため残す。
-- [x] 1-4. [contracts.py](../../backend/contracts.py) に `ImageCompressionConfig` dataclass（`output_format`, `avif_quality`, `avif_speed`, `avif_include_png`, `avif_to_jpeg_compat`）を追加し、[worker_ops.py](../../backend/core/worker_ops.py) のタスクタプルには個別の設定値を増やすのではなく `ImageCompressionConfig` としてまとめて渡す。画像の結果からも `final_outpath`、`kept_original_reason`、`notes` を受け取り、出力サイズと CSV に反映する。
-- [x] 1-5. [job_runner.py](../../backend/orchestrator/job_runner.py) の `_plan_video_outputs()` を、拡張子が変わるファイルなら何でも扱える `_plan_converted_outputs()` に一般化する。
+- [x] 1-4. [contracts.py](../../../backend/contracts.py) に `ImageCompressionConfig` dataclass（`output_format`, `avif_quality`, `avif_speed`, `avif_include_png`, `avif_to_jpeg_compat`）を追加し、[worker_ops.py](../../../backend/core/worker_ops.py) のタスクタプルには個別の設定値を増やすのではなく `ImageCompressionConfig` としてまとめて渡す。画像の結果からも `final_outpath`、`kept_original_reason`、`notes` を受け取り、出力サイズと CSV に反映する。
+- [x] 1-5. [job_runner.py](../../../backend/orchestrator/job_runner.py) の `_plan_video_outputs()` を、拡張子が変わるファイルなら何でも扱える `_plan_converted_outputs()` に一般化する。
   - 変換後の拡張子は、入力の拡張子と設定から決める関数で返す（例: `.jpg→.avif`、`.avif→.jpg`、動画 `→.mp4`）。
   - 元ファイルを残す場合（`kept_original`）に備えて、元と同じ拡張子の出力パス（`original_outpath`）も画像のタスクに持たせ、予約済みパス（`claimed`）に含める。
   - 名前が衝突したら `{stem}_{src_ext}.{target_ext}` 形式で回避する（例: 入力に `photo.jpg` と `photo.avif` が両方あり、AVIF 出力が ON の場合は `photo_jpg.avif`）。
 - [x] 1-6. 「容量が増えたら元ファイルを残す」および「保持理由により元ファイルを残す」画像用の共通処理を追加する。並列実行（`max(4, cpu_count)`）で競合しないよう `.pjp_tmp_<uuid>` 形式の一時ファイルに書き出し、サイズ比較や保持判定のあとで `JobControl.launch_lock` 内で停止確認を行ってから正式な場所（`outpath` または `original_outpath`）に `replace()` する。起動時の残留一時ファイル掃除の対象にも含める。
   - 一時ファイルは出力先と同じファイルシステム上の、アプリが所有を確認できる作業領域に置く。異常終了後の掃除は出力排他を取得してから行い、接頭辞だけを根拠に所有不明のファイルを削除しない。
 - [x] 1-7. テストを追加する: リサイズ helper の切り出しで動作が変わらないこと、EXIF Orientation の二重回転が起きないこと、CMYK 変換時に CMYK ICC が残らないこと、拡張子が変わる出力名の計画と名前の衝突回避。
-- [x] 1-8. [job_runner.py](../../backend/orchestrator/job_runner.py) の失敗時フォールバックコピーを、動画だけでなく拡張子が変わる画像にも適用する。
+- [x] 1-8. [job_runner.py](../../../backend/orchestrator/job_runner.py) の失敗時フォールバックコピーを、動画だけでなく拡張子が変わる画像にも適用する。
   - ミラー出力（`copy_non_target_files=True`）では、予約済みの `original_outpath` に元拡張子のままコピーする。JPEG の実体を `.avif`、AVIF の実体を `.jpg` として配置しない。
   - コピーも一時領域を経由し、停止確認と正式配置を `JobControl.launch_lock` 内で行う。停止後はフォールバックコピーを開始せず、中断として扱う。
   - CSV の出力パスは今回実際に配置したパスだけを記録する。ミラー OFF の失敗、コピー失敗、中断などで配置されなかった場合は空欄にする。
@@ -107,17 +107,17 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ2: AVIF 出力（JPEG / PNG → AVIF）
 
-- [x] 2-1. [backend/settings.py](../../backend/settings.py) に次の既定値を追加する。
+- [x] 2-1. [backend/settings.py](../../../backend/settings.py) に次の既定値を追加する。
   - `IMAGE_OUTPUT_FORMAT_DEFAULT = 'original'`（選択肢は `'original'` と `'avif'`）
   - `AVIF_QUALITY_DEFAULT`（候補: 60）、`AVIF_SPEED_DEFAULT`（候補: 6、範囲は 0〜10）
   - `AVIF_TARGET_PNG_DEFAULT = False`
-- [x] 2-2. [contracts.py](../../backend/contracts.py) の `ImageCompressionConfig`、`CompressionRequest`、`to_legacy_kwargs()` に `image_output_format`、`avif_quality`、`avif_speed`、`avif_include_png` を追加し、範囲と排他条件（`avif_to_jpeg_compat=True` のときは実効値 `image_output_format == 'original'` であること）を検証する。UI の通常圧縮用の選択値は保持し、実効値への正規化は mapper で行う。
-- [x] 2-3. [image_utils.py](../../backend/core/image_utils.py) に `compress_image_to_avif()` を追加する。
+- [x] 2-2. [contracts.py](../../../backend/contracts.py) の `ImageCompressionConfig`、`CompressionRequest`、`to_legacy_kwargs()` に `image_output_format`、`avif_quality`、`avif_speed`、`avif_include_png` を追加し、範囲と排他条件（`avif_to_jpeg_compat=True` のときは実効値 `image_output_format == 'original'` であること）を検証する。UI の通常圧縮用の選択値は保持し、実効値への正規化は mapper で行う。
+- [x] 2-3. [image_utils.py](../../../backend/core/image_utils.py) に `compress_image_to_avif()` を追加する。
   - CMYK を RGB に変換する。`exif_transpose` で向きを正立させてからリサイズし、EXIF と（非CMYK時の）ICC を引き継ぐ。
   - Pillow の `save(format='AVIF', quality=..., speed=...)` で保存する。
   - 透過（アルファ）は残す。
   - **出力が元以上の大きさなら元ファイルを残す**（`kept_original_reason='no_gain'`）。
-- [x] 2-4. [worker_ops.py](../../backend/core/worker_ops.py) で、互換変換モードが OFF かつ `image_output_format == 'avif'` のとき、`jpg` と `jpeg` を AVIF の経路に回す。`png` は `avif_include_png` が True のときだけ回し、False なら今までどおり pngquant / Pillow で処理する。
+- [x] 2-4. [worker_ops.py](../../../backend/core/worker_ops.py) で、互換変換モードが OFF かつ `image_output_format == 'avif'` のとき、`jpg` と `jpeg` を AVIF の経路に回す。`png` は `avif_include_png` が True のときだけ回し、False なら今までどおり pngquant / Pillow で処理する。
 - [x] 2-5. AVIF が使えない環境（`features.check('avif')` が False）を検出する。
   - `CapabilityReport` に `avif_available` を追加する。
   - 使えない環境で AVIF 出力（または AVIF→JPEG 互換変換）が指定されたら、ジョブ開始前の検証でエラーにする。今の圧縮経路に黙って戻すことはしない。
@@ -128,15 +128,15 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 ## フェーズ3: 互換変換 AVIF → JPEG
 
 - [x] 3-1. `ImageCompressionConfig` と `CompressionRequest` に `avif_to_jpeg_compat: bool` を追加する。既定は False。JPEG の品質は既存の `jpg_quality` を使う。
-- [x] 3-2. [image_utils.py](../../backend/core/image_utils.py) に `convert_avif_to_jpeg()` を追加する。
+- [x] 3-2. [image_utils.py](../../../backend/core/image_utils.py) に `convert_avif_to_jpeg()` を追加する。
   - 透過部分は白で塗りつぶす。CMYK を RGB に変換する。`exif_transpose` 後にリサイズし、EXIF と（非CMYK時の）ICC を引き継ぐ。
   - 動く AVIF（複数フレーム: `getattr(img, 'is_animated', False)` または `getattr(img, 'n_frames', 1) > 1`）は変換せず、元ファイルを残す（`kept_original_reason='retention'`, `notes=('animated_avif',)`）。
   - Pillow は `Image.open()` 時点で AVIF を 8bit RGB/RGBA にデコードするため、そのまま 8bit JPEG として出力する。`img.info`（ICC プロファイル名やメタデータ等）から HDR / 広色域が判別できた場合はベストエフォートで注記 `hdr_or_high_bitdepth_flattened` を残す。
   - **元より大きくても出力する**。容量が増えた場合は注記 `size_increased` を残す。
-- [x] 3-3. [worker_ops.py](../../backend/core/worker_ops.py) に `avif` の分岐と、通常圧縮より先に行う互換変換モードの対象判定を追加する。
+- [x] 3-3. [worker_ops.py](../../../backend/core/worker_ops.py) に `avif` の分岐と、通常圧縮より先に行う互換変換モードの対象判定を追加する。
   - ジョブ全体のモード（`avif_to_jpeg_compat or av1_to_h264_compat`）を worker でも参照できるようにし、画像・動画どちらかの互換変換が ON なら `.jpg` / `.jpeg` / `.png` / `.pdf` の通常圧縮を呼ばない。動画互換変換だけが ON の場合も同じとする。
   - `.avif` は `avif_to_jpeg_compat` が ON のときだけ処理する。OFF なら対象外とする。動画の対象判定は6-2に従う。
-- [x] 3-4. [job_runner.py](../../backend/orchestrator/job_runner.py) で、互換変換（画像または動画）が ON のときは `compressible_extensions` を互換変換の対象拡張子だけに絞る（`avif_to_jpeg_compat` が ON なら `'avif'`、`av1_to_h264_compat` が ON なら `VIDEO_EXTENSIONS` を含め、両方 ON ならその和集合とする。`'pdf'`, `'jpg'`, `'jpeg'`, `'png'` は含めない）。この集合は拡張子段階の候補判定であり、worker の通常圧縮を止める3-3の分岐や、動画コーデック判定の代わりにはしない。
+- [x] 3-4. [job_runner.py](../../../backend/orchestrator/job_runner.py) で、互換変換（画像または動画）が ON のときは `compressible_extensions` を互換変換の対象拡張子だけに絞る（`avif_to_jpeg_compat` が ON なら `'avif'`、`av1_to_h264_compat` が ON なら `VIDEO_EXTENSIONS` を含め、両方 ON ならその和集合とする。`'pdf'`, `'jpg'`, `'jpeg'`, `'png'` は含めない）。この集合は拡張子段階の候補判定であり、worker の通常圧縮を止める3-3の分岐や、動画コーデック判定の代わりにはしない。
 - [x] 3-5. テストを追加する: 容量が増えても出力されること、動く AVIF は元ファイルが残ること、透過が白になること、互換変換 ON のときは JPEG / PNG / PDF には触れず `.avif` のみ変換されること、OFF のとき `.avif` が対象外のファイルとして扱われること。
 - [x] 3-6. 対象外という判定を、worker からコピー・CSV・集計まで引き継ぐ。
   - `WorkerFileResult` に `is_non_target: bool` を追加し、未処理の失敗や中断と対象外を区別する。動画コーデック判定による対象外も `VideoCompressResult` から引き継ぐ。
@@ -148,26 +148,26 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ4: FFmpeg の作り直しと配布の再承認（フェーズ5・6 の前提）
 
-- [x] 4-1. ビルドスクリプトを作る。[build_ffmpeg_x264.sh](../../scripts/build_ffmpeg_x264.sh) を元に [build_ffmpeg_x264_av1.sh](../../scripts/build_ffmpeg_x264_av1.sh) を作り、`--enable-libsvtav1 --enable-libdav1d` を追加する。x264 は残す（ライセンスは GPLv3 のまま）。
+- [x] 4-1. ビルドスクリプトを作る。[build_ffmpeg_x264.sh](../../../scripts/build_ffmpeg_x264.sh) を元に [build_ffmpeg_x264_av1.sh](../../../scripts/build_ffmpeg_x264_av1.sh) を作り、`--enable-libsvtav1 --enable-libdav1d` を追加する。x264 は残す（ライセンスは GPLv3 のまま）。
   - `SVT-AV1` は **CMake**（`cmake`）、`dav1d` は **Meson + Ninja**（`meson`, `ninja`）でビルドするため、スクリプト冒頭の必須ツール確認に `cmake`, `meson`, `ninja` を追加し、それぞれ静的ライブラリ（`-DBUILD_SHARED_LIBS=OFF`、`--default-library=static`）としてビルド・インストールしてから FFmpeg を configure する。
-- [x] 4-2. SVT-AV1 と dav1d のソースを用意し、バージョンを固定して SHA256 を記録する（詳細は [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json)）。
-- [x] 4-3. ビルド後に、次を確認する。（2026-11-30 完了。記録: [audit](../ffmpeg-distribution-audit.md)）
+- [x] 4-2. SVT-AV1 と dav1d のソースを用意し、バージョンを固定して SHA256 を記録する（詳細は [候補マニフェスト](../../ffmpeg-x264-av1-candidate-manifest.json)）。
+- [x] 4-3. ビルド後に、次を確認する。（2026-11-30 完了。記録: [audit](../../ffmpeg-distribution-audit.md)）
   - エンコーダーの一覧に `libx264`、`libsvtav1`、`aac` がある。
   - デコーダーの一覧に `libdav1d` がある。
   - HEVC の encoder / decoder / parser が無効のままである。
   - `config_components.h` を確認した。
-- [x] 4-4. 新しいマニフェストを作り、バイナリの SHA256 を固定する。既存の [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json) を更新して使う（状態は `built_verified_awaiting_approval`。承認時に `approved_for_redistribution` へ更新する）。
-- [x] 4-5. ライセンス文を用意する。候補の `package/licenses/` に SVT-AV1（BSD-3-Clause-Clear・AOM Patent License 1.0）と dav1d（BSD-2-Clause）を収録し、`NOTICE.txt` も更新して、ハッシュをマニフェストに記録した。配布検証は承認済みマニフェストとの完全一致を要求するため、[vendor/ffmpeg-windows/licenses/](../../vendor/ffmpeg-windows/licenses/) と `README.txt` への反映は 4-10 で行う。
+- [x] 4-4. 新しいマニフェストを作り、バイナリの SHA256 を固定する。既存の [候補マニフェスト](../../ffmpeg-x264-av1-candidate-manifest.json) を更新して使う（状態は `built_verified_awaiting_approval`。承認時に `approved_for_redistribution` へ更新する）。
+- [x] 4-5. ライセンス文を用意する。候補の `package/licenses/` に SVT-AV1（BSD-3-Clause-Clear・AOM Patent License 1.0）と dav1d（BSD-2-Clause）を収録し、`NOTICE.txt` も更新して、ハッシュをマニフェストに記録した。配布検証は承認済みマニフェストとの完全一致を要求するため、[vendor/ffmpeg-windows/licenses/](../../../vendor/ffmpeg-windows/licenses/) と `README.txt` への反映は 4-10 で行う。
   - SVT-AV1: BSD-3-Clause-Clear と、AOM の特許ライセンス（AOM Patent License）
   - dav1d: BSD-2-Clause
   - `NOTICE.txt` と `README.txt` も更新する。
-- [x] 4-6. 配布の検証を更新する: [verify_ffmpeg_distribution.py](../../scripts/verify_ffmpeg_distribution.py)、`tests/unit/test_ffmpeg_distribution.py`、[pjp_compressor.iss](../../pjp_compressor.iss)、[vendor_zip.ps1](../../vendor_zip.ps1)。候補ビルドは明示的に選択したマニフェストが承認済みの場合だけ配布検証を通る。
-- [x] 4-7. [ffmpeg-distribution-audit.md](../ffmpeg-distribution-audit.md) に、今回のビルドの監査記録を追記する。
+- [x] 4-6. 配布の検証を更新する: [verify_ffmpeg_distribution.py](../../../scripts/verify_ffmpeg_distribution.py)、`tests/unit/test_ffmpeg_distribution.py`、[pjp_compressor.iss](../../../pjp_compressor.iss)、[vendor_zip.ps1](../../../vendor_zip.ps1)。候補ビルドは明示的に選択したマニフェストが承認済みの場合だけ配布検証を通る。
+- [x] 4-7. [ffmpeg-distribution-audit.md](../../ffmpeg-distribution-audit.md) に、今回のビルドの監査記録を追記する。
 - [x] 4-8. GitHub Release に掲載するソースを用意する: `svt-av1-source.tar.gz` と `dav1d-source.tar.gz`（候補ビルド用に生成。再配布承認後に掲載する）。
 - [x] 4-9. **【承認ゲート】ユーザーから配布の再承認を得る。** 承認を得るまでは vendor に配置せず、配布物にも入れない。
   - **承認手順**
-    1. [候補マニフェスト](../ffmpeg-x264-av1-candidate-manifest.json)を開き、承認対象が同マニフェストで特定した Windows x86_64 向け FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 のビルドに限定されることを確認する。バイナリ、ソース、ライセンス文の SHA256 とサイズもここで確認する。
-    2. [監査記録](../ffmpeg-distribution-audit.md)と候補の `audit/` 記録を確認する。ビルド構成、HEVC 無効化、AV1 のエンコード・デコード検証、テスト結果（463件成功・1件スキップ）を確認し、承認対象と記録が一致していることを確かめる。必要に応じて候補ファイルの SHA256 をマニフェストと照合する（例: `Get-FileHash <ファイルパス> -Algorithm SHA256`）。
+    1. [候補マニフェスト](../../ffmpeg-x264-av1-candidate-manifest.json)を開き、承認対象が同マニフェストで特定した Windows x86_64 向け FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 のビルドに限定されることを確認する。バイナリ、ソース、ライセンス文の SHA256 とサイズもここで確認する。
+    2. [監査記録](../../ffmpeg-distribution-audit.md)と候補の `audit/` 記録を確認する。ビルド構成、HEVC 無効化、AV1 のエンコード・デコード検証、テスト結果（463件成功・1件スキップ）を確認し、承認対象と記録が一致していることを確かめる。必要に応じて候補ファイルの SHA256 をマニフェストと照合する（例: `Get-FileHash <ファイルパス> -Algorithm SHA256`）。
     3. 候補の `package/licenses/` にある FFmpeg・x264・SVT-AV1・dav1d のライセンス全文、AOM Patent License、`NOTICE.txt` を確認する。ライセンス条件や特許上の懸念を判断できない場合は承認を保留し、必要に応じて専門家に確認する。
     4. 配布時に対応するソース4点（FFmpeg・x264・SVT-AV1・dav1d）、ライセンス表示、NOTICE、ビルド情報を利用者が取得できる形で GitHub Release に掲載できること、および候補バイナリのサイズ増加を許容することを確認する。
     5. 再配布を承認する場合は、「候補マニフェストで特定された AV1 対応 FFmpeg ビルドの限定再配布を承認する」と明示して伝える。承認しない場合は承認しない旨を伝え、候補を vendor や配布物に含めない。
@@ -177,20 +177,20 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - 承認者: Kawasaki Sho
   - 対象範囲: Windows x86_64 向け FFmpeg 9.0.2 + x264 + SVT-AV1 4.0.0 + dav1d 1.5.3 のビルド
   - 根拠: 監査記録および候補マニフェストの確認に基づく
-- [x] 4-10. 承認を得たら、vendor のバイナリとライセンス文（SVT-AV1・dav1d・`NOTICE.txt`・`README.txt`）を差し替え、マニフェストの状態を `approved_for_redistribution` に更新し、`DEFAULT_MANIFEST_NAME` と [vendor_zip.ps1](../../vendor_zip.ps1) の既定マニフェストを切り替える。（2026-12-02 完了。候補の全バイナリ・ソース・ライセンスのハッシュを照合。アプリfallback、凍結版、`vendor.zip` は承認済み候補マニフェストを既定で使用する。）
+- [x] 4-10. 承認を得たら、vendor のバイナリとライセンス文（SVT-AV1・dav1d・`NOTICE.txt`・`README.txt`）を差し替え、マニフェストの状態を `approved_for_redistribution` に更新し、`DEFAULT_MANIFEST_NAME` と [vendor_zip.ps1](../../../vendor_zip.ps1) の既定マニフェストを切り替える。（2026-12-02 完了。候補の全バイナリ・ソース・ライセンスのハッシュを照合。アプリfallback、凍結版、`vendor.zip` は承認済み候補マニフェストを既定で使用する。）
 
 ---
 
 ## フェーズ5: AV1 出力（libsvtav1）
 
-- [x] 5-1. [backend/settings.py](../../backend/settings.py) のコーデック関連の定数を、コーデックごとに分ける。
+- [x] 5-1. [backend/settings.py](../../../backend/settings.py) のコーデック関連の定数を、コーデックごとに分ける。
   - `VIDEO_ALLOWED_CODECS = {'libx264', 'libsvtav1'}`
   - CRF の範囲: `VIDEO_CRF_RANGE_BY_CODEC`（x264 は 0〜51、SVT-AV1 は 0〜63）
   - プリセット: `VIDEO_ALLOWED_PRESETS_BY_CODEC`（SVT-AV1 は数値の `'0'`〜`'13'`）
   - 既定の CRF: `VIDEO_CRF_DEFAULT_BY_CODEC`（SVT-AV1 の候補は 35）
-- [x] 5-2. [contracts.py](../../backend/contracts.py) の `VideoCompressionConfig` で、`codec` の型（`Literal`）を広げ、コーデックごとの範囲で検証する。あわせて `av1_to_h264_compat=True` のときは `codec == 'libx264'` でなければならないことを `__post_init__()` で検証する。
-- [x] 5-3. [capabilities.py](../../backend/capabilities.py) で、確認するエンコーダーに `libsvtav1` を加える（`_TRACKED_ENCODERS`）。`CapabilityReport` にコーデック別の利用可否（`h264_encode_available`、`av1_encode_available`）を追加し、動画が使えるかの判定（`tool_unavailable_reason()`）は `libx264` 固定ではなく、選んだコーデック（互換変換時は `libx264` と `av1_decode_available`）が使えるかで決める。
-- [x] 5-4. [video_utils.py](../../backend/core/video_utils.py) の `build_ffmpeg_command()` で、コーデックに応じて引数を組み立てる。
+- [x] 5-2. [contracts.py](../../../backend/contracts.py) の `VideoCompressionConfig` で、`codec` の型（`Literal`）を広げ、コーデックごとの範囲で検証する。あわせて `av1_to_h264_compat=True` のときは `codec == 'libx264'` でなければならないことを `__post_init__()` で検証する。
+- [x] 5-3. [capabilities.py](../../../backend/capabilities.py) で、確認するエンコーダーに `libsvtav1` を加える（`_TRACKED_ENCODERS`）。`CapabilityReport` にコーデック別の利用可否（`h264_encode_available`、`av1_encode_available`）を追加し、動画が使えるかの判定（`tool_unavailable_reason()`）は `libx264` 固定ではなく、選んだコーデック（互換変換時は `libx264` と `av1_decode_available`）が使えるかで決める。
+- [x] 5-4. [video_utils.py](../../../backend/core/video_utils.py) の `build_ffmpeg_command()` で、コーデックに応じて引数を組み立てる。
   - SVT-AV1: `-c:v libsvtav1 -crf N -preset P -pix_fmt yuv420p`
   - 必要なら `-svtav1-params` で、キーフレームの間隔などを調整する。
   - 出力形式は MP4（`av01`）。`+faststart` は今までどおり付ける。
@@ -198,7 +198,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 - [x] 5-6. 入力が AV1 で、出力も AV1 の場合は、通常の圧縮として扱い、元より小さくなければ元ファイルを残す。デコードにはフェーズ4で入れる dav1d を使う。
 - [x] 5-7. SVT-AV1 が使うスレッド数を調べる。動画は1本ずつ処理するが、画像やPDFの並列処理と同時に走ると CPU を奪い合う。必要ならスレッド数の上限（`-svtav1-params lp=N`）や、低優先度での実行（`low_priority`）を設定する。
   - `_run_ffmpeg()` は既に `low_priority=True` で動画エンコードを起動するため、SVT-AV1 専用のスレッド上限は追加しない。CPU・メモリの実測は 8-11 で行い、必要ならそこで制限を再検討する。
-- [x] 5-8. [ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py) の `quality_to_crf()` を、コーデックごとに計算するように拡張する。UI のプリセット名（`ultrafast` / `fast` / `medium` / `slow`）は、SVT-AV1 の数値に変換する（候補: 8 / 7 / 6 / 4。確定は 8-5 の実測で行う）。
+- [x] 5-8. [ui_tkinter_mapper.py](../../../frontend/ui_tkinter_mapper.py) の `quality_to_crf()` を、コーデックごとに計算するように拡張する。UI のプリセット名（`ultrafast` / `fast` / `medium` / `slow`）は、SVT-AV1 の数値に変換する（候補: 8 / 7 / 6 / 4。確定は 8-5 の実測で行う）。
   - SVT-AV1 4.0.0 は preset 10 以上で「自動化ツール向けで、目視用途では画質劣化が出ることがある」という警告を出す（2026-11-30 に候補ビルドで確認）。そのため候補の上限は、警告が出ない 8 とする。
   - 数値が小さいほど遅く高圧縮になる。x264 の `ultrafast` ほど極端に速くはならないため、AV1 選択時は処理時間が長くなることを UI で示す（7-3 と合わせる）。
   - `slow`（4）は特に遅い。5-7 のスレッド数制限・低優先度実行と合わせて処理時間を確認する。
@@ -209,7 +209,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 ## フェーズ6: 互換変換 AV1 → MP4（H.264）
 
 - [x] 6-1. `VideoCompressionConfig` に `av1_to_h264_compat: bool` を追加する。既定は False。エンコードには既存の x264 の CRF とプリセットを使う（`av1_to_h264_compat=True` のときは `codec == 'libx264'` であることを契約で保証する）。互換フラグとコーデック排他の契約検証は 5-2 で先行実装済み。6-1 では request の mapper 接続と有効状態の検証を行う。
-- [x] 6-2. [video_utils.py](../../backend/core/video_utils.py) の `_compress()` で、主映像（`info.video`）のコーデックと設定に応じて次のとおり処理する。
+- [x] 6-2. [video_utils.py](../../../backend/core/video_utils.py) の `_compress()` で、主映像（`info.video`）のコーデックと設定に応じて次のとおり処理する。
   - ffprobe の解析後、互換変換モードの対象外判定を最初に行い、その後に対象ファイルの HEVC・AV1 デコード不可・保持条件を判定する。主映像が AV1 でない動画（主映像なしを含む）は、HEVC を含む場合や副映像だけが AV1 の場合も対象外として返す。ffprobe の起動・解析失敗は対象外と決めつけず、明示的な失敗として返す。
 
   | 入力（主映像） | 条件 | 動作 |
@@ -242,7 +242,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - AVIF の品質スライダー
   - 速度
   - PNG も対象にするか
-  - 対象: [ui_tkinter_view.py](../../frontend/ui_tkinter_view.py)、[ui_tkinter_state.py](../../frontend/ui_tkinter_state.py)、[ui_contracts.py](../../frontend/ui_contracts.py)、[ui_tkinter_mapper.py](../../frontend/ui_tkinter_mapper.py)
+  - 対象: [ui_tkinter_view.py](../../../frontend/ui_tkinter_view.py)、[ui_tkinter_state.py](../../../frontend/ui_tkinter_state.py)、[ui_contracts.py](../../../frontend/ui_contracts.py)、[ui_tkinter_mapper.py](../../../frontend/ui_tkinter_mapper.py)
 - [x] 7-2. 画像の設定にチェックボックス「AVIF を JPEG に変換（互換性優先・容量が増える場合あり）」を追加する。ON のときは画像の出力形式（AVIF出力）や PNG 圧縮設定をグレーアウトする。
   - 画像互換変換 ON 中も通常圧縮用の出力形式選択値は保持する。mapper は request の実効値だけ `original` に正規化し、backend は2-2の契約で実効値を検証する。OFF に戻したときは保持していた選択値を再び有効にする。
 - [x] 7-3. 動画の設定で、固定表示のコーデック欄（`video_codec_label`）を、H.264 / AV1 を選べるコンボボックスに変える。コーデックに合わせて、品質の目安表示（CRF）とプリセットの選択肢を切り替える。
@@ -254,23 +254,23 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
   - `avif_available`
   - `libsvtav1` が使えるか（`av1_encode_available`）
   - `av1_decode_available`
-- [x] 7-6. コントローラーのジョブ開始ログ（[ui_tkinter_controller.py](../../frontend/ui_tkinter_controller.py)）に、出力形式と互換変換の設定を出す。
+- [x] 7-6. コントローラーのジョブ開始ログ（[ui_tkinter_controller.py](../../../frontend/ui_tkinter_controller.py)）に、出力形式と互換変換の設定を出す。
 - [x] 7-7. 設定の保存と読み込みがあれば、新しい項目を加え、古い設定ファイルを読んだときは既定値を使う。
 
 ### CSV・ログ・翻訳文
 - [x] 7-8. CSV の処理種別を追加する: `csv_action_avif`、`csv_action_compat_jpeg`、`csv_action_compat_h264`、`csv_action_image_kept_original`（画像 `no_gain` 用）、`csv_action_image_kept_retention`（画像 `retention` 用）、`csv_action_non_target_skip`。対象外コピーは既存の `csv_action_non_target_copy`、変換失敗時のコピーは `csv_action_fallback_copy` を使い分ける。
 - [x] 7-9. 完了画面の集計には、互換変換で出力したファイルも処理件数（`processed_files`）と前後サイズ（`orig_total`・`out_total`）に含める。互換変換によって合計サイズが増えた場合（`saved < 0`）は、完了ステータスや統計サマリーで「削減」ではなく既存の `worker_size_delta_grown` と同様に「増加」と分かる表示にする。
-- [x] 7-10. 追加したすべての文言を [ja.json](../../frontend/config_data/locales/ja.json) と [en.json](../../frontend/config_data/locales/en.json) の両方に入れる。
+- [x] 7-10. 追加したすべての文言を [ja.json](../../../frontend/config_data/locales/ja.json) と [en.json](../../../frontend/config_data/locales/en.json) の両方に入れる。
 
 ### 拡張子・配布
-- [x] 7-11. [frontend/settings.py](../../frontend/settings.py) のお掃除用の拡張子リスト（`INPUT_DIR_CLEANUP_EXTENSIONS` と `OUTPUT_DIR_CLEANUP_EXTENSIONS`）に `.avif` を加える。
-- [x] 7-12. FFmpeg ライセンス文書の Git 改行変換を [`.gitattributes`](../../.gitattributes) で無効にし、承認済みマニフェストと照合したうえで、[配布用 spec](../../compressor_launcher_tkinter.spec) を変更せず PyInstaller ビルドと GUI 起動を確認した。同じ spec に検証用ランタイムフックだけを追加した exe で、同梱 Pillow による JPEG → AVIF → JPEG の読み書きも確認した。
-- [x] 7-13. インストーラーとバージョン番号を更新する（[pyproject.toml](../../pyproject.toml)、[pjp_compressor.iss](../../pjp_compressor.iss)）。
+- [x] 7-11. [frontend/settings.py](../../../frontend/settings.py) のお掃除用の拡張子リスト（`INPUT_DIR_CLEANUP_EXTENSIONS` と `OUTPUT_DIR_CLEANUP_EXTENSIONS`）に `.avif` を加える。
+- [x] 7-12. FFmpeg ライセンス文書の Git 改行変換を [`.gitattributes`](../../../.gitattributes) で無効にし、承認済みマニフェストと照合したうえで、[配布用 spec](../../../compressor_launcher_tkinter.spec) を変更せず PyInstaller ビルドと GUI 起動を確認した。同じ spec に検証用ランタイムフックだけを追加した exe で、同梱 Pillow による JPEG → AVIF → JPEG の読み書きも確認した。
+- [x] 7-13. インストーラーとバージョン番号を更新する（[pyproject.toml](../../../pyproject.toml)、[pjp_compressor.iss](../../../pjp_compressor.iss)）。
 
 ### 文書
-- [x] 7-14. [README.md](../README.md) に、対応する形式と、互換変換で容量が増える場合があることを追記する。
-- [x] 7-15. リリースノートを作る（[release-notes-v2.8.1.md](../release-notes-v2.8.1.md)）。
-- [x] 7-16. [flow_sequence_and_class_diagrams.md](../flow_sequence_and_class_diagrams.md) の画像・動画の処理の流れを更新する。
+- [x] 7-14. [README.md](../../README.md) に、対応する形式と、互換変換で容量が増える場合があることを追記する。
+- [x] 7-15. リリースノートを作る（[release-notes-v2.8.1.md](../../release-notes-v2.8.1.md)）。
+- [x] 7-16. [flow_sequence_and_class_diagrams.md](../../flow_sequence_and_class_diagrams.md) の画像・動画の処理の流れを更新する。
 
 ---
 
@@ -301,7 +301,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 ## フェーズ9: リリース
 
-- [ ] 9-1. D-13・D-14を含む実装前の決定事項が確定し、フェーズ0〜8の実装と検証が完了したら、アプリを v2.8.1 としてリリースする（v2.8.0 は見送り）。[リリースノート](../release-notes-v2.8.1.md)
+- [x] 9-1. D-13・D-14を含む実装前の決定事項が確定し、フェーズ0〜8の実装と検証が完了したら、アプリを v2.8.1 としてリリースする（v2.8.0 は見送り）。[リリースノート](../../release-notes-v2.8.1.md)（2026-12-05公開。タグは `4ec132a18ddc612854d0767e9e958a4103d7f6aa`）
 
 ---
 
@@ -337,6 +337,7 @@ AVIF 出力と AVIF→JPEG はどちらも拡張子が変わり、「元ファ�
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-05 | v2.8.1の正式公開を確認し9-1を完了。実装計画を凍結し、完了記録へ移動 |
 | 2026-12-05 | v2.8.0 は公開せず、AVIF / AV1 機能を v2.8.1 としてリリースする方針に変更。リリースノートへのリンクを更新 |
 | 2026-11-06 | 初版を作成 |
 | 2026-11-06 | AV1→H.264互換変換では10bit SDRのみ8bit化して許可し、HDR・広色域・12bit以上は元ファイルを残す方針を反映 |
