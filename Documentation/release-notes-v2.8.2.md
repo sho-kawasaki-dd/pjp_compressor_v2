@@ -48,8 +48,15 @@ Windows x64向けインストーラー:
 
 Ghostscript、pngquant、FFmpegを含む配布では、v2.8.1と同じ対応ソースアーカイブ、マニフェスト、ビルド記録を同じReleaseへ添付します。
 
+インストーラーSHA256:
+
+```text
+7F219BDA2C7CE5D15FE9C3B303BC0EF3FA2882C2A14CE3ECC08582D99284B70A  PDF_JPG_PNG_Compressor-v2.8.2-Setup.exe
+```
+
 ## 検証
 
 - `pytest tests`: 544件成功
 - FFmpeg / ffprobeは承認済みマニフェストと照合済み
-- インストーラーSHA256はRelease作成時に確認し、Release本文へ記録します。
+- インストーラーのProductVersionが2.8.2であることを確認済み
+- 無人インストール後に取扱説明書 `USER_GUIDE.md` が同梱されていることを確認済み
