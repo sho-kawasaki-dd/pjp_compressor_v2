@@ -108,12 +108,24 @@ class TkUiStateMixin:
         self.image_avif_to_jpeg_compat: tk.BooleanVar = tk.BooleanVar(value=False)
 
         # リサイズ設定。
-        self.resize_enabled: tk.BooleanVar = tk.BooleanVar(value=False)
-        self.resize_width: tk.StringVar = tk.StringVar(value='0')
-        self.resize_height: tk.StringVar = tk.StringVar(value='0')
-        self.resize_keep_aspect: tk.BooleanVar = tk.BooleanVar(value=True)
-        self.resize_mode: tk.StringVar = tk.StringVar(value='manual')
-        self.long_edge_value_str: tk.StringVar = tk.StringVar(value='1024')
+        self.resize_enabled: tk.BooleanVar = tk.BooleanVar(
+            value=compression_defaults['resize_enabled']
+        )
+        self.resize_width: tk.StringVar = tk.StringVar(
+            value=compression_defaults['resize_width']
+        )
+        self.resize_height: tk.StringVar = tk.StringVar(
+            value=compression_defaults['resize_height']
+        )
+        self.resize_keep_aspect: tk.BooleanVar = tk.BooleanVar(
+            value=compression_defaults['resize_keep_aspect']
+        )
+        self.resize_mode: tk.StringVar = tk.StringVar(
+            value=compression_defaults['resize_mode']
+        )
+        self.long_edge_value_str: tk.StringVar = tk.StringVar(
+            value=compression_defaults['resize_long_edge']
+        )
 
         # 動画圧縮設定。品質は UI 専用の 0〜100 で、CRF への変換は mapper が行う。
         self.video_enabled: tk.BooleanVar = tk.BooleanVar(value=compression_defaults['video_enabled'])

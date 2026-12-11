@@ -57,6 +57,9 @@ def test_save_app_settings_round_trip(tmp_path: Path) -> None:
     compression_defaults = frontend_settings.factory_compression_defaults()
     compression_defaults['pdf_dpi'] = 300
     compression_defaults['gs_preset'] = 'printer'
+    compression_defaults['resize_enabled'] = True
+    compression_defaults['resize_mode'] = 'long_edge'
+    compression_defaults['resize_long_edge'] = '640'
     compression_defaults['video_quality'] = 61
     config_path.write_text(
         json.dumps(
@@ -102,6 +105,12 @@ def test_load_compression_defaults_repairs_invalid_values_individually(tmp_path:
                     'compression_defaults': {
                         'pdf_dpi': 999,
                         'gs_preset': 'invalid',
+                        'resize_enabled': 'true',
+                        'resize_mode': 'unknown',
+                        'resize_width': '999999',
+                        'resize_height': '-1',
+                        'resize_keep_aspect': 1,
+                        'resize_long_edge': '999',
                         'jpg_quality': True,
                         'png_quality': 42,
                         'video_codec': 'libsvtav1',
@@ -119,6 +128,12 @@ def test_load_compression_defaults_repairs_invalid_values_individually(tmp_path:
 
     assert loaded['pdf_dpi'] == defaults['pdf_dpi']
     assert loaded['gs_preset'] == defaults['gs_preset']
+    assert loaded['resize_enabled'] == defaults['resize_enabled']
+    assert loaded['resize_mode'] == defaults['resize_mode']
+    assert loaded['resize_width'] == defaults['resize_width']
+    assert loaded['resize_height'] == defaults['resize_height']
+    assert loaded['resize_keep_aspect'] == defaults['resize_keep_aspect']
+    assert loaded['resize_long_edge'] == defaults['resize_long_edge']
     assert loaded['jpg_quality'] == defaults['jpg_quality']
     assert loaded['png_quality'] == 42
     assert loaded['video_codec'] == 'libsvtav1'

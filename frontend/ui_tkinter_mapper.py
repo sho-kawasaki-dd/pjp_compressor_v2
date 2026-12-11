@@ -20,11 +20,13 @@ from backend.settings import (
     VIDEO_QUALITY_DEFAULT,
 )
 from frontend.i18n import get_current_language
-from frontend.settings import PDF_LOSSY_DPI_RANGE, VIDEO_PRESET_BACKEND_VALUES_BY_CODEC
+from frontend.settings import (
+    MAX_RESIZE_DIMENSION,
+    PDF_LOSSY_DPI_RANGE,
+    VIDEO_PRESET_BACKEND_VALUES_BY_CODEC,
+)
 from frontend.ui_contracts import CompressionRequestAppProtocol
 
-
-MAX_RESIZE_DIMENSION = 65535
 
 _CRF_SPAN = 22
 

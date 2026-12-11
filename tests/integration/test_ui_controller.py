@@ -171,6 +171,10 @@ class ControllerHost(TkUiControllerMixin):
         self.image_avif_to_jpeg_compat = DummyVar(False)
         self.resize_enabled = DummyVar(False)
         self.resize_mode = DummyVar('manual')
+        self.resize_width = DummyVar('0')
+        self.resize_height = DummyVar('0')
+        self.resize_keep_aspect = DummyVar(True)
+        self.long_edge_value_str = DummyVar('1024')
         self.auto_switch_log_tab = DummyVar(True)
         self.play_startup_sound = DummyVar(True)
         self.play_cleanup_sound = DummyVar(True)
@@ -539,6 +543,16 @@ def test_compression_default_change_applies_and_debounces_save(
     host._on_compression_default_changed('gs_preset')
     assert host.gs_preset.get() == 'printer'
     assert host.compression_defaults['gs_preset'] == 'printer'
+
+    host.compression_default_vars['resize_enabled'].set(True)
+    host.compression_default_vars['resize_mode'].set('long_edge')
+    host.compression_default_vars['resize_long_edge'].set('1920')
+    host._on_compression_default_changed('resize_enabled')
+    host._on_compression_default_changed('resize_mode')
+    host._on_compression_default_changed('resize_long_edge')
+    assert host.resize_enabled.get() is True
+    assert host.resize_mode.get() == 'long_edge'
+    assert host.long_edge_value_str.get() == '1920'
 
 
 def test_reset_compression_defaults_restores_factory_values(

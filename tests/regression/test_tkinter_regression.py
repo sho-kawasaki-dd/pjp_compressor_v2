@@ -331,6 +331,19 @@ def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) 
     app.compression_default_vars['gs_preset'].set('printer')
     assert app.gs_preset.get() == 'printer'
 
+    app.compression_default_vars['resize_enabled'].set(True)
+    app.compression_default_vars['resize_mode'].set('manual')
+    app.compression_default_vars['resize_width'].set('1280')
+    app.compression_default_vars['resize_height'].set('720')
+    app.compression_default_vars['resize_keep_aspect'].set(False)
+    app.compression_default_vars['resize_long_edge'].set('1920')
+    assert app.resize_enabled.get() is True
+    assert app.resize_mode.get() == 'manual'
+    assert app.resize_width.get() == '1280'
+    assert app.resize_height.get() == '720'
+    assert app.resize_keep_aspect.get() is False
+    assert app.long_edge_value_str.get() == '1920'
+
     audio_labels = app._video_audio_labels()
     audio_mode = next(key for key in audio_labels if key != app.video_audio_mode.get())
     app.compression_default_vars['video_audio_mode'].set(audio_mode)
@@ -345,6 +358,12 @@ def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) 
     saved_defaults = frontend_settings.load_app_settings()['compression_defaults']
     assert saved_defaults['pdf_dpi'] == 600
     assert saved_defaults['gs_preset'] == 'printer'
+    assert saved_defaults['resize_enabled'] is True
+    assert saved_defaults['resize_mode'] == 'manual'
+    assert saved_defaults['resize_width'] == '1280'
+    assert saved_defaults['resize_height'] == '720'
+    assert saved_defaults['resize_keep_aspect'] is False
+    assert saved_defaults['resize_long_edge'] == '1920'
 
     app.destroy()
     import frontend.ui_tkinter as ui_module
@@ -355,6 +374,12 @@ def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) 
         assert restarted.pdf_dpi.get() == 600
         assert restarted.gs_custom_dpi.get() == 600
         assert restarted.gs_preset.get() == 'printer'
+        assert restarted.resize_enabled.get() is True
+        assert restarted.resize_mode.get() == 'manual'
+        assert restarted.resize_width.get() == '1280'
+        assert restarted.resize_height.get() == '720'
+        assert restarted.resize_keep_aspect.get() is False
+        assert restarted.long_edge_value_str.get() == '1920'
         assert restarted.video_audio_mode.get() == audio_mode
     finally:
         restarted.destroy()

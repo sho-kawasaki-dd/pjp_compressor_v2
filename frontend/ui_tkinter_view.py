@@ -603,6 +603,72 @@ class TkUiViewMixin:
                 foreground='gray',
             ).pack(side='left', padx=8)
 
+        resize_outer = ttk.LabelFrame(parent, text=f' {t("section_resize_settings")} ')
+        resize_outer.pack(fill='x', padx=8, pady=(5, 2))
+        enable_resize = self._compression_default_var('resize_enabled')
+        self.compression_default_resize_enable_check = ttk.Checkbutton(
+            resize_outer,
+            text=t('checkbox_enable_resize'),
+            variable=enable_resize,
+        )
+        self.compression_default_resize_enable_check.pack(anchor='w', padx=5, pady=2)
+        self._trace_compression_default('resize_enabled')
+
+        resize_mode = self._compression_default_var('resize_mode')
+        manual_row = ttk.Frame(resize_outer)
+        manual_row.pack(fill='x', padx=5, pady=2)
+        self.compression_default_resize_manual_rb = ttk.Radiobutton(
+            manual_row,
+            text=t('resize_mode.manual'),
+            variable=resize_mode,
+            value='manual',
+        )
+        self.compression_default_resize_manual_rb.pack(side='left')
+        ttk.Label(manual_row, text=t('label_width')).pack(side='left', padx=(10, 2))
+        self.compression_default_resize_width_entry = ttk.Entry(
+            manual_row,
+            textvariable=self._compression_default_string_var('resize_width'),
+            width=6,
+        )
+        self.compression_default_resize_width_entry.pack(side='left')
+        ttk.Label(manual_row, text=t('label_height')).pack(side='left', padx=(10, 2))
+        self.compression_default_resize_height_entry = ttk.Entry(
+            manual_row,
+            textvariable=self._compression_default_string_var('resize_height'),
+            width=6,
+        )
+        self.compression_default_resize_height_entry.pack(side='left')
+        self.compression_default_resize_keep_aspect_check = ttk.Checkbutton(
+            manual_row,
+            text=t('checkbox_keep_aspect'),
+            variable=self._compression_default_var('resize_keep_aspect'),
+        )
+        self.compression_default_resize_keep_aspect_check.pack(side='left', padx=(12, 0))
+        self._trace_compression_default('resize_mode')
+        self._trace_compression_default('resize_width')
+        self._trace_compression_default('resize_height')
+        self._trace_compression_default('resize_keep_aspect')
+
+        long_edge_row = ttk.Frame(resize_outer)
+        long_edge_row.pack(fill='x', padx=5, pady=2)
+        self.compression_default_resize_long_rb = ttk.Radiobutton(
+            long_edge_row,
+            text=t('resize_mode.long_edge'),
+            variable=resize_mode,
+            value='long_edge',
+        )
+        self.compression_default_resize_long_rb.pack(side='left')
+        ttk.Label(long_edge_row, text=t('label_long_edge')).pack(side='left', padx=(10, 2))
+        self.compression_default_resize_long_edge_combo = ttk.Combobox(
+            long_edge_row,
+            textvariable=self._compression_default_string_var('resize_long_edge'),
+            values=LONG_EDGE_PRESETS,
+            state='readonly',
+            width=8,
+        )
+        self.compression_default_resize_long_edge_combo.pack(side='left')
+        self._trace_compression_default('resize_long_edge')
+
     def _build_compression_default_video_controls(self, parent: ttk.LabelFrame) -> None:
         enabled = self._compression_default_var('video_enabled')
         self.compression_default_video_enable_check = ttk.Checkbutton(

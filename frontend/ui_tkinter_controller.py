@@ -142,6 +142,12 @@ class TkUiControllerMixin:
             'jpg_quality': host.jpg_quality,
             'png_quality': host.png_quality,
             'use_pngquant': host.use_pngquant,
+            'resize_enabled': host.resize_enabled,
+            'resize_mode': host.resize_mode,
+            'resize_width': host.resize_width,
+            'resize_height': host.resize_height,
+            'resize_keep_aspect': host.resize_keep_aspect,
+            'resize_long_edge': host.long_edge_value_str,
             'video_enabled': host.video_enabled,
             'video_quality': host.video_quality,
             'video_codec': host.video_codec,
@@ -170,6 +176,7 @@ class TkUiControllerMixin:
         host._sync_compression_setting_displays()
         self._update_pdf_controls()
         self._update_conversion_controls()
+        self._update_resize_controls()
 
     def _save_compression_defaults(self) -> bool:
         """Persist the current startup defaults while preserving other app settings."""

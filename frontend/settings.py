@@ -47,6 +47,9 @@ from backend.settings import (
 
 
 UI_CATALOGS_PATH = RESOURCE_BASE_DIR / 'frontend' / 'config_data' / 'ui_catalogs.json'
+MAX_RESIZE_DIMENSION = 65535
+
+
 class CompressionDefaults(TypedDict):
     pdf_engine: str
     pdf_mode: str
@@ -66,6 +69,12 @@ class CompressionDefaults(TypedDict):
     jpg_quality: int
     png_quality: int
     use_pngquant: bool
+    resize_enabled: bool
+    resize_mode: str
+    resize_width: str
+    resize_height: str
+    resize_keep_aspect: bool
+    resize_long_edge: str
     video_enabled: bool
     video_quality: int
     video_codec: str
@@ -102,6 +111,12 @@ def factory_compression_defaults() -> CompressionDefaults:
         'jpg_quality': IMAGE_JPG_QUALITY_DEFAULT,
         'png_quality': IMAGE_PNG_QUALITY_DEFAULT,
         'use_pngquant': IMAGE_USE_PNGQUANT_DEFAULT,
+        'resize_enabled': False,
+        'resize_mode': 'manual',
+        'resize_width': '0',
+        'resize_height': '0',
+        'resize_keep_aspect': True,
+        'resize_long_edge': '1024',
         'video_enabled': VIDEO_ENABLED_DEFAULT,
         'video_quality': VIDEO_QUALITY_DEFAULT,
         'video_codec': VIDEO_CODEC_DEFAULT,
@@ -166,6 +181,16 @@ def _validated_compression_defaults(value: object) -> CompressionDefaults:
     bounded_int('jpg_quality', 1, 100)
     bounded_int('png_quality', 0, 100)
     bool_value('use_pngquant')
+    bool_value('resize_enabled')
+    choice('resize_mode', ('manual', 'long_edge'))
+    for key in ('resize_width', 'resize_height'):
+        candidate = value.get(key)
+        if isinstance(candidate, str) and candidate.strip().isdigit():
+            dimension = int(candidate)
+            if 0 <= dimension <= MAX_RESIZE_DIMENSION:
+                resolved[key] = str(dimension)
+    bool_value('resize_keep_aspect')
+    choice('resize_long_edge', LONG_EDGE_PRESETS)
 
     bool_value('video_enabled')
     bounded_int('video_quality', 0, 100)
