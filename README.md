@@ -5,6 +5,8 @@
 
 > AVIF and AV1 support is included in **v2.8.1**. v2.8.0 was not released.
 > AVIF / AV1 対応は **v2.8.1** に含まれます。v2.8.0 はリリースされていません。
+> The current release is **v2.8.2**.
+> 現行リリースは **v2.8.2** です。
 
 > はじめて利用する方は、[一般ユーザー向け取扱説明書](USER_GUIDE.md)をご覧ください。
 

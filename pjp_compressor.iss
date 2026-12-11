@@ -45,6 +45,7 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "{#MyAppSourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Documentation\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "USER_GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
 
 #ifndef MyAppSkipShortcuts
 [Icons]
