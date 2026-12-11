@@ -19,6 +19,8 @@ from backend.settings import (
     AVIF_QUALITY_DEFAULT,
     AVIF_SPEED_DEFAULT,
     AVIF_TARGET_PNG_DEFAULT,
+    GS_ALLOWED_PRESETS,
+    GS_DEFAULT_PRESET,
     IMAGE_JPG_QUALITY_DEFAULT,
     IMAGE_OUTPUT_FORMAT_DEFAULT,
     IMAGE_PNG_QUALITY_DEFAULT,
@@ -49,6 +51,7 @@ class CompressionDefaults(TypedDict):
     pdf_engine: str
     pdf_mode: str
     pdf_dpi: int
+    gs_preset: str
     pdf_jpeg_quality: int
     pdf_png_quality: int
     pdf_ll_linearize: bool
@@ -84,6 +87,7 @@ def factory_compression_defaults() -> CompressionDefaults:
         'pdf_engine': PDF_ENGINE_DEFAULT,
         'pdf_mode': PDF_MODE_DEFAULT,
         'pdf_dpi': PDF_LOSSY_DPI_DEFAULT,
+        'gs_preset': GS_DEFAULT_PRESET,
         'pdf_jpeg_quality': PDF_LOSSY_JPEG_QUALITY_DEFAULT,
         'pdf_png_quality': PDF_LOSSY_PNG_QUALITY_DEFAULT,
         'pdf_ll_linearize': PDF_LOSSLESS_OPTIONS_DEFAULT['linearize'],
@@ -141,6 +145,7 @@ def _validated_compression_defaults(value: object) -> CompressionDefaults:
     choice('pdf_engine', ('native', 'gs'))
     choice('pdf_mode', PDF_ALLOWED_MODES)
     bounded_int('pdf_dpi', *PDF_LOSSY_DPI_RANGE)
+    choice('gs_preset', GS_ALLOWED_PRESETS)
     bounded_int('pdf_jpeg_quality', 1, 100)
     bounded_int('pdf_png_quality', 0, 100)
     for key in (

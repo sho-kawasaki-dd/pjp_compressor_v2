@@ -194,6 +194,7 @@ class ControllerHost(TkUiControllerMixin):
         self.dpi_scale = DummyWidget()
         self.jpeg_q_scale = DummyWidget()
         self.pdf_png_q_scale = DummyWidget()
+        self._pdf_mode_widgets = [DummyWidget()]
         self.jpeg_note_label = DummyWidget()
         self.pdf_png_method_label = DummyWidget()
         self.pdf_png_fallback_note_label = DummyWidget()
@@ -520,6 +521,7 @@ def test_compression_default_change_applies_and_debounces_save(
 
     assert host.compression_defaults['pdf_dpi'] == 300
     assert host.pdf_dpi.get() == 300
+    assert host.gs_custom_dpi.get() == 300
     assert host.jpg_quality.get() == 42
     assert host.pending_after[0][0].__name__ == '_save_compression_defaults'
     assert captured == []
@@ -532,6 +534,11 @@ def test_compression_default_change_applies_and_debounces_save(
     callback(*args)
 
     assert captured[0]['compression_defaults']['pdf_dpi'] == 320
+
+    host.compression_default_vars['gs_preset'].set('printer')
+    host._on_compression_default_changed('gs_preset')
+    assert host.gs_preset.get() == 'printer'
+    assert host.compression_defaults['gs_preset'] == 'printer'
 
 
 def test_reset_compression_defaults_restores_factory_values(
@@ -1024,11 +1031,58 @@ def test_compatibility_mode_disables_normal_settings_and_video_off_clears_flag(t
     assert host.png_quality_scale.state == 'disabled'
     assert host.avif_quality_scale.state == 'disabled'
     assert host.native_rb.state == 'disabled'
+    assert host.gs_rb.state == 'disabled'
+    assert host._pdf_mode_widgets[0].state == 'disabled'
+
+    host.image_avif_to_jpeg_compat.set(False)
+    host._update_conversion_controls()
+
+    assert host.native_rb.state == 'normal'
+    assert host.gs_rb.state == 'normal'
+    assert host.dpi_scale.state == 'normal'
+    assert host._pdf_mode_widgets[0].state == 'normal'
+
+    host.video_av1_to_h264_compat.set(True)
+    host._update_conversion_controls()
+    assert host.native_rb.state == 'disabled'
+    assert host.gs_rb.state == 'disabled'
+    assert host.dpi_scale.state == 'disabled'
+
+    host.video_av1_to_h264_compat.set(False)
+    host._update_conversion_controls()
+    assert host.native_rb.state == 'normal'
+    assert host.gs_rb.state == 'normal'
+    assert host.dpi_scale.state == 'normal'
 
     host.video_av1_to_h264_compat.set(True)
     host.video_enabled.set(False)
     host._update_video_controls()
     assert host.video_av1_to_h264_compat.get() is False
+
+
+def test_ghostscript_controls_are_restored_after_compatibility_mode(tmp_path: Path) -> None:
+    host = ControllerHost(tmp_path)
+    host.capabilities = CapabilityReport(
+        True, True, 'C:/gs.exe', None, avif_available=True,
+    )
+    host.pdf_engine.set('gs')
+    host.gs_preset.set('custom')
+
+    host.image_avif_to_jpeg_compat.set(True)
+    host._update_conversion_controls()
+
+    assert host._gs_preset_widgets[0].state == 'disabled'
+    assert host._gs_custom_dpi_widgets[0].state == 'disabled'
+    assert host.gs_use_lossless_cb.state == 'disabled'
+    assert host._gs_lossless_widgets[0].state == 'disabled'
+
+    host.image_avif_to_jpeg_compat.set(False)
+    host._update_conversion_controls()
+
+    assert host._gs_preset_widgets[0].state == 'normal'
+    assert host._gs_custom_dpi_widgets[0].state == 'normal'
+    assert host.gs_use_lossless_cb.state == 'normal'
+    assert host._gs_lossless_widgets[0].state == 'normal'
 
 
 def test_stats_label_reports_growth_instead_of_reduction(tmp_path: Path) -> None:

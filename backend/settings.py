@@ -38,6 +38,7 @@ IMAGE_USE_PNGQUANT_DEFAULT = True
 
 # Ghostscript は汎用用途で破綻しにくい `ebook` を backend 標準とする。
 GS_DEFAULT_PRESET = 'ebook'
+GS_ALLOWED_PRESETS = frozenset({'screen', 'ebook', 'printer', 'prepress', 'default', 'custom'})
 
 # ZIP 展開後の出力は既定でフォルダのままにする。
 ZIP_OUTPUT_ENABLED_DEFAULT = False

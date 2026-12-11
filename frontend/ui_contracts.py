@@ -135,6 +135,7 @@ class TkUiControllerHostProtocol(CompressionRequestAppProtocol, Protocol):
     video_options_section: CollapsibleSection
     _native_lossy_widgets: list[tk.Misc]
     _native_png_quality_widgets: list[tk.Misc]
+    _pdf_mode_widgets: list[ttk.Radiobutton]
     dpi_scale: tk.Scale
     jpeg_q_scale: tk.Scale
     pdf_png_q_scale: tk.Scale

@@ -127,6 +127,7 @@ class TkUiControllerMixin:
             'pdf_engine': host.pdf_engine,
             'pdf_mode': host.pdf_mode,
             'pdf_dpi': host.pdf_dpi,
+            'gs_preset': host.gs_preset,
             'pdf_jpeg_quality': host.pdf_jpeg_quality,
             'pdf_png_quality': host.pdf_png_quality,
             'pdf_ll_linearize': host.pdf_ll_linearize,
@@ -162,7 +163,10 @@ class TkUiControllerMixin:
                 if value == 'libsvtav1' and not host.capabilities.av1_encode_available:
                     continue
             variable.set(value)
+            if key == 'pdf_dpi':
+                host.gs_custom_dpi.set(value)
 
+        host._sync_compression_default_displays()
         host._sync_compression_setting_displays()
         self._update_pdf_controls()
         self._update_conversion_controls()
@@ -222,7 +226,18 @@ class TkUiControllerMixin:
         """
         host = self._controller_host()
         engine = host.pdf_engine.get()
+        compat_mode = host.image_avif_to_jpeg_compat.get() or host.video_av1_to_h264_compat.get()
         self._update_png_engine_labels()
+        self._set_widget_state(
+            host.native_rb,
+            'normal' if host.capabilities.native_pdf_available and not compat_mode else 'disabled',
+        )
+        self._set_widget_state(
+            host.gs_rb,
+            'normal' if host.capabilities.ghostscript_available and not compat_mode else 'disabled',
+        )
+        for widget in getattr(host, '_pdf_mode_widgets', ()):
+            self._set_widget_state(widget, 'normal' if not compat_mode else 'disabled')
 
         if engine == 'native':
             host.gs_frame.pack_forget()
@@ -268,13 +283,25 @@ class TkUiControllerMixin:
         host.native_frame.pack_forget()
         host.gs_frame.pack(fill='x', padx=5, pady=(2, 5))
 
+        for widget in host._gs_preset_widgets:
+            self._set_widget_state(widget, 'normal' if not compat_mode else 'disabled')
         is_custom = host.gs_preset.get() == 'custom'
         for widget in host._gs_custom_dpi_widgets:
-            self._set_widget_state(widget, 'normal' if is_custom else 'disabled')
+            self._set_widget_state(
+                widget,
+                'normal' if is_custom and not compat_mode else 'disabled',
+            )
 
         gs_lossless = host.gs_use_lossless.get()
+        self._set_widget_state(
+            host.gs_use_lossless_cb,
+            'normal' if not compat_mode else 'disabled',
+        )
         for widget in host._gs_lossless_widgets:
-            self._set_widget_state(widget, 'normal' if gs_lossless else 'disabled')
+            self._set_widget_state(
+                widget,
+                'normal' if gs_lossless and not compat_mode else 'disabled',
+            )
         host._update_accordion_summaries()
 
     def _refresh_pdf_engine_status(self) -> None:
@@ -381,6 +408,7 @@ class TkUiControllerMixin:
         if compat_mode:
             pdf_widgets = [
                 host.native_rb, host.gs_rb,
+                *getattr(host, '_pdf_mode_widgets', ()),
                 *host._native_lossy_widgets, *host._native_lossless_widgets,
                 *host._native_png_quality_widgets, *host._gs_preset_widgets,
                 *host._gs_custom_dpi_widgets, *host._gs_lossless_widgets,

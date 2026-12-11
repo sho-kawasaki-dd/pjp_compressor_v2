@@ -9,9 +9,7 @@ Tk 変数の宣言を 1 箇所へ集めることで、view と controller の両
 import tkinter as tk
 
 from backend.settings import (
-    GS_DEFAULT_PRESET,
     IMAGE_OUTPUT_FORMAT_DEFAULT,
-    PDF_LOSSY_DPI_DEFAULT,
     VIDEO_ALLOWED_CODECS,
     ZIP_OUTPUT_ENABLED_DEFAULT,
 )
@@ -92,8 +90,8 @@ class TkUiStateMixin:
         self.pdf_ll_recompress_streams: tk.BooleanVar = tk.BooleanVar(value=compression_defaults['pdf_ll_recompress_streams'])
         self.pdf_ll_remove_unreferenced: tk.BooleanVar = tk.BooleanVar(value=compression_defaults['pdf_ll_remove_unreferenced'])
 
-        self.gs_preset: tk.StringVar = tk.StringVar(value=GS_DEFAULT_PRESET)
-        self.gs_custom_dpi: tk.IntVar = tk.IntVar(value=PDF_LOSSY_DPI_DEFAULT)
+        self.gs_preset: tk.StringVar = tk.StringVar(value=compression_defaults['gs_preset'])
+        self.gs_custom_dpi: tk.IntVar = tk.IntVar(value=compression_defaults['pdf_dpi'])
         self.gs_use_lossless: tk.BooleanVar = tk.BooleanVar(value=True)
 
         # 画像圧縮設定。

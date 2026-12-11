@@ -56,6 +56,7 @@ def test_save_app_settings_round_trip(tmp_path: Path) -> None:
     config_path = tmp_path / 'ui_catalogs.json'
     compression_defaults = frontend_settings.factory_compression_defaults()
     compression_defaults['pdf_dpi'] = 300
+    compression_defaults['gs_preset'] = 'printer'
     compression_defaults['video_quality'] = 61
     config_path.write_text(
         json.dumps(
@@ -100,6 +101,7 @@ def test_load_compression_defaults_repairs_invalid_values_individually(tmp_path:
                 'app_settings': {
                     'compression_defaults': {
                         'pdf_dpi': 999,
+                        'gs_preset': 'invalid',
                         'jpg_quality': True,
                         'png_quality': 42,
                         'video_codec': 'libsvtav1',
@@ -116,6 +118,7 @@ def test_load_compression_defaults_repairs_invalid_values_individually(tmp_path:
     loaded = frontend_settings.load_app_settings(config_path)['compression_defaults']
 
     assert loaded['pdf_dpi'] == defaults['pdf_dpi']
+    assert loaded['gs_preset'] == defaults['gs_preset']
     assert loaded['jpg_quality'] == defaults['jpg_quality']
     assert loaded['png_quality'] == 42
     assert loaded['video_codec'] == 'libsvtav1'
@@ -153,6 +156,27 @@ def test_load_compression_defaults_repairs_invalid_choice_and_type_individually(
     assert loaded['video_enabled'] == defaults['video_enabled']
     assert loaded['video_max_long_edge'] == defaults['video_max_long_edge']
     assert loaded['jpg_quality'] == 84
+
+
+def test_load_compression_defaults_accepts_supported_ghostscript_presets(tmp_path: Path) -> None:
+    config_path = tmp_path / 'ui_catalogs.json'
+    config_path.write_text(
+        json.dumps(
+            {
+                'long_edge_presets': ['640'],
+                'app_settings': {
+                    'compression_defaults': {
+                        'gs_preset': 'custom',
+                    },
+                },
+            },
+        ),
+        encoding='utf-8',
+    )
+
+    loaded = frontend_settings.load_app_settings(config_path)['compression_defaults']
+
+    assert loaded['gs_preset'] == 'custom'
 
 
 @pytest.mark.parametrize(

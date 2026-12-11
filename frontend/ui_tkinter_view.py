@@ -495,8 +495,31 @@ class TkUiViewMixin:
         self._trace_compression_default('pdf_mode')
 
         self._compression_default_scale(
-            parent, 'label_dpi', 'pdf_dpi', PDF_LOSSY_DPI_RANGE[0], PDF_LOSSY_DPI_RANGE[1]
+            parent,
+            'label_dpi',
+            'pdf_dpi',
+            PDF_LOSSY_DPI_RANGE[0],
+            PDF_LOSSY_DPI_RANGE[1],
+            with_entry=True,
         )
+        preset_row = ttk.Frame(parent)
+        preset_row.pack(fill='x', padx=5, pady=2)
+        ttk.Label(preset_row, text=t('label_preset')).pack(side='left')
+        preset_grid = ttk.Frame(preset_row)
+        preset_grid.pack(side='left', padx=(8, 0))
+        self.compression_default_gs_preset_radios = []
+        gs_preset = self._compression_default_var('gs_preset')
+        for index, value in enumerate(('screen', 'ebook', 'printer', 'prepress', 'default', 'custom')):
+            radio = ttk.Radiobutton(
+                preset_grid,
+                text=t(f'gs_preset.{value}'),
+                variable=gs_preset,
+                value=value,
+            )
+            row, column = divmod(index, 2)
+            radio.grid(row=row, column=column, sticky='w', padx=(0, 14), pady=1)
+            self.compression_default_gs_preset_radios.append(radio)
+        self._trace_compression_default('gs_preset')
         self._compression_default_scale(parent, 'label_jpeg_quality', 'pdf_jpeg_quality', 1, 100)
         self._compression_default_scale(parent, 'label_png_quality', 'pdf_png_quality', 0, 100)
         for key, label_key in (
@@ -700,27 +723,69 @@ class TkUiViewMixin:
         key: str,
         minimum: int,
         maximum: int,
+        *,
+        with_entry: bool = False,
     ) -> None:
         row = ttk.Frame(parent)
         row.pack(fill='x', padx=5, pady=2)
         ttk.Label(row, text=t(label_key)).pack(side='left')
-        value_label = ttk.Label(row, text=str(self._compression_default_var(key).get()), width=5)
-        value_label.pack(side='left', padx=5)
+        if with_entry:
+            entry_var = tk.StringVar(value=str(self._compression_default_var(key).get()))
+            value_widget: ttk.Entry | ttk.Label = ttk.Entry(row, textvariable=entry_var, width=6)
+            value_widget.pack(side='left', padx=5)
+            value_widget.bind(
+                '<Return>',
+                lambda _event: self._commit_compression_default_entry(key, minimum, maximum),
+            )
+            value_widget.bind(
+                '<FocusOut>',
+                lambda _event: self._commit_compression_default_entry(key, minimum, maximum),
+            )
+            setattr(self, f'compression_default_{key}_entry', value_widget)
+            setattr(self, f'compression_default_{key}_entry_var', entry_var)
+        else:
+            value_widget = ttk.Label(
+                row,
+                text=str(self._compression_default_var(key).get()),
+                width=5,
+            )
+            value_widget.pack(side='left', padx=5)
         scale = tk.Scale(
             row,
             from_=minimum,
             to=maximum,
             orient='horizontal',
             variable=self._compression_default_int_var(key),
-            command=lambda value: value_label.config(text=str(int(float(value)))),
+            command=lambda value: self._update_compression_default_value_display(key, value),
             length=260,
             showvalue=False,
             resolution=1,
         )
         scale.pack(side='left')
         self._trace_compression_default(key)
-        setattr(self, f'compression_default_{key}_label', value_label)
+        setattr(self, f'compression_default_{key}_label', value_widget)
         setattr(self, f'compression_default_{key}_scale', scale)
+
+    def _update_compression_default_value_display(self, key: str, value: object) -> None:
+        text = str(int(float(value)))
+        entry_var = getattr(self, f'compression_default_{key}_entry_var', None)
+        if entry_var is not None:
+            entry_var.set(text)
+            return
+        label = getattr(self, f'compression_default_{key}_label', None)
+        if label is not None:
+            label.config(text=text)
+
+    def _commit_compression_default_entry(self, key: str, minimum: int, maximum: int) -> str:
+        entry_var = getattr(self, f'compression_default_{key}_entry_var')
+        try:
+            value = int(entry_var.get().strip())
+        except ValueError:
+            value = self._compression_default_int_var(key).get()
+        value = max(minimum, min(maximum, value))
+        self._compression_default_int_var(key).set(value)
+        entry_var.set(str(value))
+        return 'break'
 
     def _on_compression_default_image_format_selected(self, _event=None) -> None:
         selected = self.compression_default_image_format_display.get()
@@ -772,6 +837,10 @@ class TkUiViewMixin:
         """Refresh labels and translated combobox values for the defaults form."""
         for key in ('pdf_dpi', 'pdf_jpeg_quality', 'pdf_png_quality', 'avif_quality',
                     'jpg_quality', 'png_quality', 'video_quality'):
+            entry_var = getattr(self, f'compression_default_{key}_entry_var', None)
+            if entry_var is not None:
+                entry_var.set(str(self._compression_default_var(key).get()))
+                continue
             label = getattr(self, f'compression_default_{key}_label', None)
             if label is not None:
                 label.config(text=str(self._compression_default_var(key).get()))
@@ -831,6 +900,7 @@ class TkUiViewMixin:
     def _sync_compression_setting_displays(self) -> None:
         """Refresh compression-tab labels and translated comboboxes after default changes."""
         self.dpi_val_label.config(text=str(self.pdf_dpi.get()))
+        self.gs_dpi_val_label.config(text=str(self.gs_custom_dpi.get()))
         self.jpeg_q_val_label.config(text=str(self.pdf_jpeg_quality.get()))
         self.pdf_png_q_val_label.config(text=str(self.pdf_png_quality.get()))
         self.jpg_quality_label.config(text=str(self.jpg_quality.get()))
@@ -1163,14 +1233,17 @@ class TkUiViewMixin:
         mode_frame = ttk.Frame(parent)
         mode_frame.pack(fill='x', padx=5, pady=2)
         ttk.Label(mode_frame, text=t('label_mode')).pack(side='left')
+        self._pdf_mode_widgets = []
         for value in ('lossy', 'lossless', 'both'):
-            ttk.Radiobutton(
+            radio = ttk.Radiobutton(
                 mode_frame,
                 text=t(f'pdf_mode.{value}'),
                 variable=self.pdf_mode,
                 value=value,
                 command=self._update_pdf_controls,
-            ).pack(side='left', padx=(10, 3))
+            )
+            radio.pack(side='left', padx=(10, 3))
+            self._pdf_mode_widgets.append(radio)
 
         self.lossy_lf = CollapsibleSection(parent, t('section_pdf_lossy_options'))
         self.lossy_lf.pack(fill='x', padx=8, pady=4)

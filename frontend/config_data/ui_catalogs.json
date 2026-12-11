@@ -11,8 +11,34 @@
     "3840"
   ],
   "app_settings": {
-    "language": "",
+    "language": "ja",
     "play_startup_sound": true,
-    "play_cleanup_sound": true
+    "play_cleanup_sound": true,
+    "compression_defaults": {
+      "pdf_engine": "gs",
+      "pdf_mode": "both",
+      "pdf_dpi": 70,
+      "gs_preset": "custom",
+      "pdf_jpeg_quality": 75,
+      "pdf_png_quality": 70,
+      "pdf_ll_linearize": true,
+      "pdf_ll_object_streams": true,
+      "pdf_ll_clean_metadata": false,
+      "pdf_ll_recompress_streams": true,
+      "pdf_ll_remove_unreferenced": true,
+      "image_output_format": "original",
+      "avif_quality": 60,
+      "avif_speed": "6",
+      "avif_include_png": false,
+      "jpg_quality": 70,
+      "png_quality": 70,
+      "use_pngquant": true,
+      "video_enabled": true,
+      "video_quality": 75,
+      "video_codec": "libx264",
+      "video_preset": "medium",
+      "video_audio_mode": "copy",
+      "video_max_long_edge": "0"
+    }
   }
 }

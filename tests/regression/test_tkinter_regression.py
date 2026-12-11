@@ -307,8 +307,29 @@ def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) 
     app.compression_default_vars['pdf_dpi'].set(260)
 
     assert app.pdf_dpi.get() == 260
+    assert app.gs_custom_dpi.get() == 260
     assert app.dpi_val_label.cget('text') == '260'
+    assert app.gs_dpi_val_label.cget('text') == '260'
+    assert app.compression_default_pdf_dpi_entry_var.get() == '260'
     assert 'DPI 260' in app.lossy_lf.header.cget('text')
+
+    app.compression_default_pdf_dpi_entry_var.set('275')
+    app._commit_compression_default_entry('pdf_dpi', 36, 600)
+    assert app.compression_default_vars['pdf_dpi'].get() == 275
+    assert app.pdf_dpi.get() == 275
+    assert app.gs_custom_dpi.get() == 275
+
+    app.compression_default_pdf_dpi_entry_var.set('9999')
+    app._commit_compression_default_entry('pdf_dpi', 36, 600)
+    assert app.compression_default_pdf_dpi_entry_var.get() == '600'
+    assert app.pdf_dpi.get() == 600
+
+    app.compression_default_pdf_dpi_entry_var.set('invalid')
+    app._commit_compression_default_entry('pdf_dpi', 36, 600)
+    assert app.compression_default_pdf_dpi_entry_var.get() == '600'
+
+    app.compression_default_vars['gs_preset'].set('printer')
+    assert app.gs_preset.get() == 'printer'
 
     audio_labels = app._video_audio_labels()
     audio_mode = next(key for key in audio_labels if key != app.video_audio_mode.get())
@@ -321,7 +342,9 @@ def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) 
         app.update()
         time.sleep(0.02)
     assert app._compression_defaults_save_after_id is None
-    assert frontend_settings.load_app_settings()['compression_defaults']['pdf_dpi'] == 260
+    saved_defaults = frontend_settings.load_app_settings()['compression_defaults']
+    assert saved_defaults['pdf_dpi'] == 600
+    assert saved_defaults['gs_preset'] == 'printer'
 
     app.destroy()
     import frontend.ui_tkinter as ui_module
@@ -329,7 +352,9 @@ def test_compression_defaults_form_applies_saves_and_reloads(tk_regression_app) 
     restarted = ui_module.App()
     try:
         restarted.withdraw()
-        assert restarted.pdf_dpi.get() == 260
+        assert restarted.pdf_dpi.get() == 600
+        assert restarted.gs_custom_dpi.get() == 600
+        assert restarted.gs_preset.get() == 'printer'
         assert restarted.video_audio_mode.get() == audio_mode
     finally:
         restarted.destroy()
