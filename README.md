@@ -6,6 +6,8 @@
 > AVIF and AV1 support is included in **v2.8.1**. v2.8.0 was not released.
 > AVIF / AV1 対応は **v2.8.1** に含まれます。v2.8.0 はリリースされていません。
 
+> はじめて利用する方は、[一般ユーザー向け取扱説明書](USER_GUIDE.md)をご覧ください。
+
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.13%2B-blue)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey)](https://www.microsoft.com/windows)
@@ -29,6 +31,16 @@
   JPEG の AVIF 出力（品質・速度設定）に対応し、PNG は任意で対象にできます。AVIF 出力が小さくならない場合は元画像を維持します。AVIF→JPEG 互換変換は別設定で、容量が増える場合があります。
 - Batch resizing: manual (width / height) or long-edge preset (640–3840 px) with aspect-ratio preservation.
   バッチリサイズ：手動（幅/高さ）または長辺プリセット（640〜3840 px）、アスペクト比保持対応。
+
+**App Settings / アプリ設定**
+- Compression defaults for PDF, images, and video can be saved from the **App Settings** tab. Changes are applied immediately to the current controls and restored on the next launch.
+  **アプリ設定**タブから PDF・画像・動画の初期値を保存できます。変更は現在の圧縮設定へ即座に反映され、次回起動時にも復元されます。
+- PDF defaults include the Ghostscript preset and a shared DPI value. The DPI can be entered with either a slider or a text box (36–600) and is also used as Ghostscript's custom DPI.
+  PDF の初期値には Ghostscript プリセットと共通 DPI が含まれます。DPI はスライダーまたは入力欄（36〜600）で設定でき、Ghostscript のカスタム DPI にも同期されます。
+- Image resize defaults include enabled / disabled, manual or long-edge mode, width, height, aspect-ratio preservation, and the long-edge value.
+  画像リサイズの初期値として、有効 / 無効、手動 / 長辺モード、幅、高さ、アスペクト比保持、長辺サイズを設定できます。
+- Turning AVIF→JPEG or AV1→H.264 compatibility conversion back off restores the PDF and normal compression controls automatically.
+  AVIF→JPEG または AV1→H.264 の互換変換をOFFへ戻すと、PDF設定や通常圧縮設定のグレーアウトも自動的に解除されます。
 
 **Video Compression / 動画圧縮**
 - ffmpeg / ffprobe process `.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`, `.wmv`, and `.m4v`; H.264 or AV1 output can be selected. Normal video output is kept only when smaller. AV1-to-H.264 compatibility conversion always emits a verified conversion even when larger.
@@ -128,6 +140,9 @@ For releases that include Ghostscript, pngquant, or FFmpeg binaries in the insta
    Use the four tabs: Compression Settings, Output Settings, App Settings, and Log / Progress.
    「圧縮設定」「出力設定」「アプリ設定」「ログ・進捗」の4タブから設定します。
 
+   In **App Settings**, configure startup defaults for PDF, image, video, and image resizing. PDF DPI supports slider and text input; the value is shared with Ghostscript custom DPI. The selected Ghostscript preset and resize settings are saved for the next launch.
+   **アプリ設定**ではPDF・画像・動画・画像リサイズの起動時初期値を設定できます。PDF DPI はスライダーと入力欄のどちらでも指定でき、Ghostscript のカスタム DPI と共有されます。選択した Ghostscript プリセットとリサイズ設定も次回起動時へ保存されます。
+
 4. **Run / 実行**
    Click "Start" to begin, or "Stop" to cancel and display partial totals. A second job or cleanup cannot start while work is running.
    「開始」で処理を実行し、「停止」で中断して部分集計を表示します。実行中は別のジョブやクリーンアップを開始できません。
@@ -154,6 +169,7 @@ For detailed flow, sequence, and class diagrams, see:
 
 - [Documentation/flow_sequence_and_class_diagrams.md](Documentation/flow_sequence_and_class_diagrams.md)
 - [Documentation/README.md](Documentation/README.md) *(Japanese / 日本語)*
+- [USER_GUIDE.md](USER_GUIDE.md) *(General user guide / 一般ユーザー向け取扱説明書)*
 
 ---
 
